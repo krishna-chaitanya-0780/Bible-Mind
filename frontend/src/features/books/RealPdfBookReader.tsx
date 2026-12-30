@@ -432,10 +432,8 @@ export function RealPdfBookReader({
         {status === 'loading' && (
           <div className="flex flex-col items-center gap-3 text-center px-6">
             <Loader2 size={28} className="animate-spin text-accent" />
-            <p className="font-display text-xl text-ink">Opening real book pages…</p>
-            <p className="text-xs text-muted max-w-xs">
-              Streaming original PDF pages on demand {loadPct > 0 ? `(${loadPct}%)` : ''} so every illustration, font, and margin stays intact.
-            </p>
+            <p className="font-display text-xl text-ink">Opening book…</p>
+            {loadPct > 0 && <p className="text-xs text-muted tabular-nums">{loadPct}%</p>}
           </div>
         )}
 
@@ -554,8 +552,8 @@ export function RealPdfBookReader({
                 })}
               </div>
 
-              <div className="min-w-[180px] text-right tabular-nums">
-                Drag any corner · Page <strong className="text-ink">{currentPage}</strong> / {numPages}
+              <div className="min-w-[140px] text-right tabular-nums">
+                Page <strong className="text-ink">{currentPage}</strong> / {numPages}
               </div>
             </>
           )}

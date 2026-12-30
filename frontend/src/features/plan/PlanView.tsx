@@ -297,8 +297,8 @@ export default function PlanView() {
           <h1 className="font-display text-4xl sm:text-5xl font-medium tracking-[-0.02em] text-ink">
             Reading <span className="italic font-normal text-muted">plan</span>
           </h1>
-          <p className="mt-2 text-sm text-muted max-w-2xl">
-            Set a timer plan (like 30 days × 2 hrs = 60 hrs) or book-to-book schedule. Watch your 3D sanctuary tree grow and track every summit milestone.
+          <p className="mt-1.5 text-sm text-muted">
+            Daily timer, schedule, and growing 3D tree.
           </p>
         </div>
 
@@ -491,7 +491,7 @@ export default function PlanView() {
             <div className="relative px-4 pb-6">
               <GrowingTree3D progressPct={liveProgressPct} isDark={theme === 'dark'} />
               <p className="text-center text-xs text-muted mt-3">
-                Drag to rotate · Log reading minutes to watch new branches & golden blossoms bloom.
+                Drag to rotate
               </p>
             </div>
           ) : (
@@ -732,8 +732,8 @@ export default function PlanView() {
             <Music size={20} className="text-accent mt-1 shrink-0" />
             <div>
               <h2 className="font-display text-2xl text-ink">Alarm ringtones & English worship songs</h2>
-              <p className="text-xs text-muted mt-1 max-w-2xl">
-                {musicInfo || 'Synthesized locally via multi-voice Web Audio — preview or download as .wav for your mobile alarm.'}
+              <p className="text-xs text-muted mt-0.5">
+                {musicInfo ? (lyriaReady ? 'Lyria 3.5 ready' : 'Offline ringtones & songs') : 'Offline ringtones & songs'}
               </p>
             </div>
           </div>
@@ -745,9 +745,7 @@ export default function PlanView() {
             <div>
               <h3 className="font-scripture text-lg text-ink">Create peaceful BGM or worship song (Lyria 3.5)</h3>
               <p className="text-[11px] text-muted mt-0.5">
-                {lyriaReady
-                  ? 'Lyria 3.5 live key detected on server — ready to compose.'
-                  : 'Server endpoint ready for Gemini v1beta lyria-3.5. Add paid GEMINI_API_KEY in backend/.env to enable live generation.'}
+                {lyriaReady ? 'Lyria 3.5 ready' : 'Add GEMINI_API_KEY in backend/.env to enable'}
               </p>
             </div>
             <div className="flex gap-1 p-1 rounded-full bg-pure">

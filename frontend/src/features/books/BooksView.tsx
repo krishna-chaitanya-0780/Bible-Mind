@@ -11,7 +11,10 @@ import {
   ExternalLink,
   Bookmark,
   Moon,
-  Sun
+  Sun,
+  Download,
+  Check,
+  Trash2
 } from 'lucide-react';
 import {
   api,
@@ -21,6 +24,15 @@ import {
   MissionaryProfile,
   OnlineBookResult
 } from '../../lib/api';
+import {
+  formatBytes,
+  getOfflineBookBlobUrl,
+  listOfflineBooks,
+  OfflineBookRecord,
+  removeOfflineBook,
+  saveBookOffline,
+  triggerPdfDownload
+} from '../../lib/offlineBooks';
 import { useApp } from '../../contexts/AppContext';
 import { ActivePdfBook, RealPdfBookReader } from './RealPdfBookReader';
 
@@ -212,6 +224,9 @@ export default function BooksView() {
   const [onlineResults, setOnlineResults] = useState<OnlineBookResult[]>([]);
   const [onlineLoading, setOnlineLoading] = useState(false);
   const [loadingPdfId, setLoadingPdfId] = useState<string | null>(null);
+  const [offlineBooks, setOfflineBooks] = useState<OfflineBookRecord[]>(() => listOfflineBooks());
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [savePct, setSavePct] = useState<number>(0);
 
   // Active real PDF book in StPageFlip engine
   const [activePdf, setActivePdf] = useState<ActivePdfBook | null>(null);
@@ -246,6 +261,22 @@ export default function BooksView() {
     async (identifier: string, fallbackTitle?: string, fallbackCover?: string) => {
       setLoadingPdfId(identifier);
       try {
+        // Prefer offline cached copy for instant mobile opening without network
+        const offlineBlob = await getOfflineBookBlobUrl(identifier);
+        if (offlineBlob) {
+          if (localBlobRef.current) URL.revokeObjectURL(localBlobRef.current);
+          localBlobRef.current = offlineBlob;
+          const meta = listOfflineBooks().find(b => b.identifier === identifier);
+          setActivePdf({
+            id: `pdf_${identifier}`,
+            title: meta?.title || fallbackTitle || identifier,
+            author: meta?.author || 'Offline Book',
+            year: meta?.year,
+            pdfUrl: offlineBlob,
+            coverImage: meta?.coverImage || fallbackCover
+          });
+          return;
+        }
         const info = await api.getArchivePdfInfo(identifier);
         setActivePdf({
           id: `pdf_${identifier}`,
@@ -258,13 +289,44 @@ export default function BooksView() {
           sizeBytes: info.size
         });
       } catch (err: any) {
-        notify(err?.message || 'No real PDF found for this edition', 'error');
+        notify(err?.message || 'PDF unavailable', 'error');
       } finally {
         setLoadingPdfId(null);
       }
     },
     [notify]
   );
+
+  const handleSaveOffline = async (
+    identifier: string,
+    title: string,
+    author: string,
+    year?: string,
+    coverImage?: string
+  ) => {
+    setSavingId(identifier);
+    setSavePct(0);
+    try {
+      const pdfUrl = mediaUrl(`/api/library/pdf/${encodeURIComponent(identifier)}`);
+      const saved = await saveBookOffline(
+        { identifier, title, author, year, coverImage },
+        pdfUrl,
+        pct => setSavePct(pct)
+      );
+      setOfflineBooks(prev => [saved, ...prev.filter(b => b.identifier !== identifier)]);
+      notify(`Saved offline (${formatBytes(saved.sizeBytes)})`);
+    } catch (err: any) {
+      notify(err?.message || 'Save failed', 'error');
+    } finally {
+      setSavingId(null);
+      setSavePct(0);
+    }
+  };
+
+  const handleRemoveOffline = async (identifier: string) => {
+    await removeOfflineBook(identifier);
+    setOfflineBooks(prev => prev.filter(b => b.identifier !== identifier));
+  };
 
   const handleOpenMissionaryBook = async (b: MissionaryBookLink) => {
     if (b.archiveId) {
@@ -501,7 +563,7 @@ export default function BooksView() {
                 <h2 className="font-display text-2xl text-ink">Books</h2>
                 {loadingPdfId && (
                   <span className="text-xs text-accent inline-flex items-center gap-1.5">
-                    <Loader2 size={13} className="animate-spin" /> Opening real PDF book…
+                    <Loader2 size={13} className="animate-spin" /> Opening…
                   </span>
                 )}
               </div>
@@ -509,14 +571,18 @@ export default function BooksView() {
               <div className="flex gap-4 overflow-x-auto hide-scrollbar pb-2">
                 {activeMissionary.books.map((bk, idx) => {
                   const busy = Boolean(bk.archiveId && loadingPdfId === bk.archiveId);
+                  const isSaving = Boolean(bk.archiveId && savingId === bk.archiveId);
+                  const isSaved = Boolean(bk.archiveId && offlineBooks.some(o => o.identifier === bk.archiveId));
                   return (
-                    <button
+                    <div
                       key={`${bk.title}-${idx}`}
-                      onClick={() => handleOpenMissionaryBook(bk)}
-                      disabled={busy}
-                      className="btn-press group shrink-0 w-[138px] sm:w-[152px] text-left flex flex-col disabled:opacity-60"
+                      className="shrink-0 w-[142px] sm:w-[156px] flex flex-col"
                     >
-                      <div className="relative w-full aspect-[2/3] shadow-book rounded-r-xl rounded-l-[4px] transition-transform duration-200 group-hover:-translate-y-1">
+                      <button
+                        onClick={() => handleOpenMissionaryBook(bk)}
+                        disabled={busy}
+                        className="btn-press group relative w-full aspect-[2/3] shadow-book rounded-r-xl rounded-l-[4px] transition-transform duration-200 hover:-translate-y-1 disabled:opacity-60 text-left"
+                      >
                         <CoverCardArt
                           title={bk.title}
                           year={bk.year}
@@ -528,12 +594,63 @@ export default function BooksView() {
                             <Loader2 size={20} className="text-white animate-spin" />
                           </div>
                         )}
-                      </div>
+                      </button>
                       <p className="mt-2.5 text-xs font-medium text-ink leading-snug line-clamp-2">
                         {bk.title}
                       </p>
                       <p className="mt-0.5 text-[10.5px] text-muted truncate">{bk.year}</p>
-                    </button>
+                      {bk.archiveId && (
+                        <div className="mt-2 flex items-center gap-1.5">
+                          <button
+                            onClick={() =>
+                              isSaved
+                                ? handleOpenMissionaryBook(bk)
+                                : handleSaveOffline(
+                                    bk.archiveId!,
+                                    bk.title,
+                                    activeMissionary.name,
+                                    bk.year,
+                                    bk.coverImage
+                                  )
+                            }
+                            disabled={isSaving}
+                            className={`btn-press flex-1 h-7 px-2 rounded-full text-[10.5px] font-medium inline-flex items-center justify-center gap-1 ${
+                              isSaved
+                                ? 'bg-pine-soft text-pine'
+                                : 'bg-sheet text-ink hover:bg-subtle'
+                            }`}
+                          >
+                            {isSaving ? (
+                              <>
+                                <Loader2 size={10} className="animate-spin" />
+                                {savePct > 0 ? `${savePct}%` : 'Saving'}
+                              </>
+                            ) : isSaved ? (
+                              <>
+                                <Check size={10} /> Offline
+                              </>
+                            ) : (
+                              <>
+                                <Download size={10} /> Save
+                              </>
+                            )}
+                          </button>
+                          <button
+                            onClick={() =>
+                              triggerPdfDownload(
+                                mediaUrl(`/api/library/pdf/${encodeURIComponent(bk.archiveId!)}`),
+                                `${bk.title}.pdf`
+                              )
+                            }
+                            aria-label="Download PDF file"
+                            title="Download .pdf"
+                            className="btn-press w-7 h-7 rounded-full bg-sheet text-muted hover:text-ink flex items-center justify-center shrink-0"
+                          >
+                            <ExternalLink size={11} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -542,17 +659,52 @@ export default function BooksView() {
         </motion.section>
       )}
 
-      {/* Online Real PDF Book Search (SearXNG + Archive.org) & Local PDF Reader */}
-      <section className="rounded-3xl bg-pure shadow-soft p-6 sm:p-7 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <Globe size={20} className="text-pine mt-1 shrink-0" />
-            <div>
-              <h2 className="font-display text-2xl text-ink">Find & read real PDF books</h2>
-              <p className="text-xs text-muted mt-1 max-w-2xl">
-                Search public-domain missionary & Christian PDFs online (via SearXNG when configured + Archive.org) or upload any PDF from your device. Pages stream cleanly inside our realistic curved-corner 3D book flip reader — zero OCR errors.
-              </p>
-            </div>
+      {/* Downloaded Offline Books for Mobile & Desktop */}
+      {offlineBooks.length > 0 && (
+        <section className="rounded-3xl bg-pure shadow-soft p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-2xl text-ink">Offline library</h2>
+            <span className="text-xs text-muted">{offlineBooks.length} saved</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {offlineBooks.map(ob => (
+              <div key={ob.identifier} className="rounded-2xl bg-sheet p-3.5 flex gap-3 items-center">
+                <div className="w-12 h-16 shrink-0 rounded-r-md rounded-l-[2px] overflow-hidden shadow-soft">
+                  <CoverCardArt title={ob.title} coverImage={ob.coverImage} coverTone="#34495E" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-medium text-ink truncate">{ob.title}</p>
+                  <p className="text-[11px] text-muted truncate">
+                    {ob.author} · {formatBytes(ob.sizeBytes)}
+                  </p>
+                  <div className="mt-1.5 flex items-center gap-1.5">
+                    <button
+                      onClick={() => openRealArchivePdf(ob.identifier, ob.title, ob.coverImage)}
+                      className="btn-press h-7 px-3 rounded-full bg-primary text-primary-fg text-[11px] font-medium"
+                    >
+                      Read
+                    </button>
+                    <button
+                      onClick={() => handleRemoveOffline(ob.identifier)}
+                      aria-label="Remove offline copy"
+                      className="btn-press w-7 h-7 rounded-full bg-pure flex items-center justify-center text-muted hover:text-danger"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Online PDF Search & Local Upload */}
+      <section className="rounded-3xl bg-pure shadow-soft p-6 sm:p-7 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Globe size={19} className="text-pine shrink-0" />
+            <h2 className="font-display text-2xl text-ink">Online books</h2>
           </div>
 
           <div className="shrink-0">
@@ -565,10 +717,10 @@ export default function BooksView() {
             />
             <button
               onClick={() => pdfInputRef.current?.click()}
-              className="btn-press h-10 px-4 rounded-full bg-primary text-primary-fg text-xs font-medium inline-flex items-center gap-1.5"
+              className="btn-press h-9 px-4 rounded-full bg-sheet text-xs font-medium text-ink inline-flex items-center gap-1.5 hover:bg-subtle"
             >
               <Upload size={13} />
-              Open local .pdf
+              Open .pdf
             </button>
           </div>
         </div>
@@ -646,12 +798,34 @@ export default function BooksView() {
                       )}
                       Read PDF
                     </button>
+                    <button
+                      onClick={() =>
+                        handleSaveOffline(
+                          item.identifier,
+                          item.title,
+                          item.author,
+                          item.year,
+                          item.coverImage
+                        )
+                      }
+                      disabled={savingId === item.identifier}
+                      className="btn-press h-7 px-2.5 rounded-full bg-pure text-[11px] font-medium text-ink inline-flex items-center gap-1"
+                    >
+                      {savingId === item.identifier ? (
+                        <Loader2 size={10} className="animate-spin" />
+                      ) : offlineBooks.some(o => o.identifier === item.identifier) ? (
+                        <Check size={10} className="text-pine" />
+                      ) : (
+                        <Download size={10} />
+                      )}
+                      {offlineBooks.some(o => o.identifier === item.identifier) ? 'Saved' : 'Save'}
+                    </button>
                     <a
                       href={item.sourceUrl}
                       target="_blank"
                       rel="noreferrer"
                       className="btn-press h-7 w-7 rounded-full bg-pure flex items-center justify-center text-muted hover:text-ink"
-                      aria-label="View on Archive.org"
+                      aria-label="Source link"
                     >
                       <ExternalLink size={11} />
                     </a>
