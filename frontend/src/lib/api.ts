@@ -351,6 +351,8 @@ export interface GalleryItem {
   imageUrl: string;
   source: 'ai-generated' | 'library-artwork' | 'upload';
   theme?: string;
+  engine?: string;
+  note?: string;
   createdAt: string;
 }
 
@@ -525,9 +527,11 @@ export const api = {
     verse: number;
     reference: string;
     verseText: string;
+    englishText?: string;
     language: AppLanguage;
     moodPrompt?: string;
     presetId?: string;
+    aspectRatio?: string;
   }) => request<GalleryItem>('/gallery/visualize', { method: 'POST', body: JSON.stringify(payload) }),
 
   // Reading Plans, Tree & Alarm

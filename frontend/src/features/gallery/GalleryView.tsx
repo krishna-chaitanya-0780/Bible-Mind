@@ -168,7 +168,11 @@ export default function GalleryView() {
       });
       setSavedItems(prev => [created, ...prev]);
       openEditor(created);
-      notify('Created Verse-to-Reality scene in studio');
+      notify(
+        created.engine === 'pollinations-flux'
+          ? 'Generated with free FLUX cloud model'
+          : 'Matched clean photo (FLUX busy — tap retry if needed)'
+      );
     } catch (err: any) {
       notify(err.message || 'Could not generate scene', 'error');
     } finally {
@@ -838,9 +842,9 @@ export default function GalleryView() {
         <div className="flex items-start gap-3">
           <Wand2 size={19} className="text-accent mt-1 shrink-0" />
           <div>
-            <h2 className="font-display text-2xl text-ink">Verse to Reality presets</h2>
+            <h2 className="font-display text-2xl text-ink">Verse to Reality (Free FLUX)</h2>
             <p className="text-xs text-muted mt-0.5">
-              Pick exact camera angle, time of day, and lighting to generate a realistic contemplation prompt & matched clean photograph.
+              Generates real cloud imagery for any verse via Pollinations FLUX (free, no key) with automatic clean photo fallback if busy.
             </p>
           </div>
         </div>
@@ -892,8 +896,8 @@ export default function GalleryView() {
             disabled={aiBusy}
             className="btn-press h-10 px-5 rounded-full bg-primary text-primary-fg text-xs font-medium inline-flex items-center justify-center gap-1.5"
           >
-            {aiBusy && <Loader2 size={13} className="animate-spin" />}
-            Create scene
+            {aiBusy ? <Loader2 size={13} className="animate-spin" /> : <Wand2 size={13} />}
+            {aiBusy ? 'Generating…' : 'Generate (Free FLUX)'}
           </button>
         </form>
       </section>

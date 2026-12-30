@@ -621,7 +621,7 @@ class BibleStudyEngine {
     }
 
     const orderedKeys = Array.from(directKeys).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-    const slice = orderedKeys.slice(0, Math.min(Math.max(limit, 1), 100));
+    const slice = orderedKeys.slice(0, Math.min(Math.max(limit, 1), 300));
     const occurrences: OccurrenceItem[] = [];
     for (const key of slice) {
       const [bStr, cStr, vStr] = key.split('-');
@@ -654,11 +654,12 @@ class BibleStudyEngine {
     chapter: number,
     verse: number,
     lang: SupportedLang = 'en',
-    limit: number = 12
+    limit: number = 500
   ): CrossRefPreview[] {
     this.init();
     const key = `${bookId}-${chapter}-${verse}`;
-    const rawRefs = (this.tskIndex.get(key) || []).slice(0, limit);
+    const allRefs = this.tskIndex.get(key) || [];
+    const rawRefs = limit > 0 ? allRefs.slice(0, limit) : allRefs;
     return rawRefs.map(r => {
       const vObj = dataStore.getVerse(r.bookId, r.chapter, r.verse);
       const englishText = vObj?.kjvText || vObj?.webText || '';
@@ -735,7 +736,7 @@ class BibleStudyEngine {
       words = this.buildGreekKeywordFallback(verseObj.kjvText || verseObj.webText || '', teluguText, lang);
     }
 
-    const crossReferences = this.getCrossReferencesWithPreview(bookId, chapter, verse, lang, 12);
+    const crossReferences = this.getCrossReferencesWithPreview(bookId, chapter, verse, lang, 0);
 
     return {
       bookId,

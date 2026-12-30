@@ -42,7 +42,7 @@ router.get('/occurrences', (req: Request, res: Response) => {
   const word = String(req.query.word || '').trim();
   const testament = String(req.query.testament || 'old').toLowerCase();
   const lang = parseLang(req.query.lang);
-  const limit = Math.min(Math.max(parseInt(String(req.query.limit || '40'), 10) || 40, 1), 100);
+  const limit = Math.min(Math.max(parseInt(String(req.query.limit || '60'), 10) || 60, 1), 300);
 
   if (!word) {
     res.status(400).json({ success: false, error: 'Query parameter "word" is required.' });

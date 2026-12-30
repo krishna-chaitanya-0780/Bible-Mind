@@ -19,7 +19,7 @@ import { dataStore } from './services/dataStore';
 import { bibleStudyEngine } from './services/bibleStudyEngine';
 import { initCronJobs, triggerImageGen } from './cronJobs';
 import studyRoutes from './routes/studyRoutes';
-import booksLibraryRouter from './routes/booksLibrary';
+import booksLibraryRouter, { warmFeaturedBooksCache } from './routes/booksLibrary';
 import galleryRoutes from './routes/galleryRoutes';
 import profileEngineRouter from './routes/profileEngine';
 import highlightsRouter from './routes/highlightsRoutes';
@@ -218,6 +218,7 @@ async function startServer() {
 
     app.listen(PORT, () => {
       console.log(`📖 Bible Mind API running on port ${PORT}`);
+      warmFeaturedBooksCache();
     });
   } catch (error) {
     console.error('Failed to start server:', error);

@@ -20,12 +20,14 @@ import { playPageTurnSfx } from '../../lib/audioEffects';
 import {
   api,
   BibleVerse,
+  GalleryPreset,
   HighlightColor,
   LinkedVerseRef,
   OccurrenceItem,
   VerseStudyResult,
   VerseWordBreakdown
 } from '../../lib/api';
+import { VerseStudyPopup, PopupTab } from './VerseStudyPopup';
 import { useApp } from '../../contexts/AppContext';
 import { AppLanguage, EDITOR_FONTS, LANGUAGE_OPTIONS, resolveCssFont } from '../../lib/fonts';
 
@@ -99,9 +101,16 @@ export default function BibleView() {
   } | null>(null);
   const [visualizingVerse, setVisualizingVerse] = useState<number | null>(null);
   const [bookmarkedRefs, setBookmarkedRefs] = useState<Set<string>>(new Set());
+  const [popupOpen, setPopupOpen] = useState(false);
+  const [popupTab, setPopupTab] = useState<PopupTab>('meanings');
+  const [galleryPresets, setGalleryPresets] = useState<GalleryPreset[]>([]);
 
   const verseRefs = useRef<Record<number, HTMLElement | null>>({});
   const holdTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    api.getGalleryPresets().then(setGalleryPresets).catch(() => {});
+  }, []);
 
   const currentBook = useMemo(
     () => books.find(b => b.bookId === bookId) || books[0] || null,
@@ -295,12 +304,12 @@ export default function BibleView() {
         translatedMeaning: w.selectedMeaning,
         occurrences: w.strongsTotalOccurrences
       })),
-      crossRefs: (study?.crossReferences || []).slice(0, 6).map(cr => ({
+      crossRefs: (study?.crossReferences || []).map((cr, idx) => ({
         bookId: cr.bookId,
         chapter: cr.chapter,
         verse: cr.verse,
         reference: cr.reference,
-        preview: cr.previewText.slice(0, 140),
+        preview: idx < 20 ? cr.previewText.slice(0, 140) : '',
         hidden: true
       })),
       highlightColor: highlights[`${linked[0].bookId}-${linked[0].chapter}-${linked[0].verse}`],
@@ -355,24 +364,17 @@ export default function BibleView() {
   };
 
   const handleVisualizeVerse = async (v: BibleVerse) => {
-    const ref = `${currentBook?.bookName || v.bookName} ${chapter}:${v.verse}`;
-    setVisualizingVerse(v.verse);
-    try {
-      const item = await api.visualizeVerse({
-        bookId,
-        chapter,
-        verse: v.verse,
-        reference: ref,
-        verseText: getPrimaryText(v),
-        language
-      });
-      notify('Opened in Gallery Studio');
-      openGalleryEditor(item);
-    } catch (err: any) {
-      notify(err.message || 'Could not create verse image', 'error');
-    } finally {
-      setVisualizingVerse(null);
-    }
+    setActiveVerse(v.verse);
+    setPopupTab('image');
+    setPopupOpen(true);
+    setVisualizingVerse(null);
+  };
+
+  const openVersePopup = (verseNum: number, tab: PopupTab = 'meanings') => {
+    setActiveVerse(verseNum);
+    setPopupTab(tab);
+    setPopupOpen(true);
+    void fetchStudyForVerse(verseNum);
   };
 
   const handleCopyVerse = (v: BibleVerse) => {
@@ -812,24 +814,15 @@ export default function BibleView() {
                         {isSelected ? <Check size={13} strokeWidth={2.5} /> : v.verse}
                       </button>
 
-                      {/* Verse Text (click opens inline meanings & summary bar) */}
+                      {/* Verse Text (click opens full Verse Study Popup with slide tabs) */}
                       <div
                         role="button"
                         tabIndex={0}
-                        onClick={() => {
-                          setActiveVerse(v.verse);
-                          setExpandedVerses(prev => {
-                            const next = new Set(prev);
-                            if (next.has(v.verse) && !studyEveryVerse) next.delete(v.verse);
-                            else next.add(v.verse);
-                            return next;
-                          });
-                        }}
+                        onClick={() => openVersePopup(v.verse, 'meanings')}
                         onKeyDown={e => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
-                            setActiveVerse(v.verse);
-                            setExpandedVerses(prev => new Set(prev).add(v.verse));
+                            openVersePopup(v.verse, 'meanings');
                           }
                         }}
                         className="flex-1 min-w-0 cursor-pointer"
@@ -853,6 +846,37 @@ export default function BibleView() {
                             {secondary}
                           </p>
                         )}
+                      </div>
+
+                      {/* Subtle quick pill to jump straight into the Verse Popup */}
+                      <div className="shrink-0 flex items-center gap-1 self-start mt-1">
+                        {verseSummaries.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={e => {
+                              e.stopPropagation();
+                              openVersePopup(v.verse, 'summaries');
+                            }}
+                            title="View saved summary"
+                            className="btn-press h-7 px-2 rounded-full bg-pine-soft text-pine text-[10px] font-medium inline-flex items-center gap-1"
+                          >
+                            <FileText size={11} />
+                            {verseSummaries.length}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            openVersePopup(v.verse, 'meanings');
+                          }}
+                          title="Study meanings, cross-refs, summary & image"
+                          className={`btn-press h-7 px-2.5 rounded-full text-[11px] font-medium bg-sheet text-muted hover:text-ink hover:bg-subtle transition-opacity ${
+                            isFocused ? 'opacity-100' : 'opacity-65 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100'
+                          }`}
+                        >
+                          Study
+                        </button>
                       </div>
                     </div>
 
@@ -1067,13 +1091,18 @@ export default function BibleView() {
                               </div>
                             )}
 
-                            {/* Cross-References */}
+                            {/* Cross-References (full list — zero cap!) */}
                             {study && study.crossReferences.length > 0 && (
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-[11px] font-medium text-muted mr-1">Refs:</span>
-                                {study.crossReferences.slice(0, 6).map(cr => (
+                                <button
+                                  onClick={() => openVersePopup(v.verse, 'crossrefs')}
+                                  className="text-[11px] font-medium text-muted hover:text-ink mr-1"
+                                >
+                                  Refs ({study.crossReferences.length}):
+                                </button>
+                                {study.crossReferences.map((cr, idx) => (
                                   <button
-                                    key={cr.reference}
+                                    key={`${cr.reference}-${idx}`}
                                     onClick={() => jumpToVerse(cr.bookId, cr.chapter, cr.verse)}
                                     title={cr.previewText}
                                     className="btn-press inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sheet text-xs font-medium text-pine hover:bg-pine-soft"
@@ -1233,10 +1262,20 @@ export default function BibleView() {
 
           {activeStudy && activeStudy.crossReferences.length > 0 && (
             <div className="pt-4 space-y-2.5">
-              <p className="text-xs font-medium text-muted">Cross-references for v.{activeVerse}</p>
-              {activeStudy.crossReferences.slice(0, 6).map(cr => (
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-muted">
+                  Cross-references ({activeStudy.crossReferences.length})
+                </p>
                 <button
-                  key={cr.reference}
+                  onClick={() => openVersePopup(activeVerse, 'crossrefs')}
+                  className="text-[11px] font-medium text-accent hover:underline"
+                >
+                  Open box
+                </button>
+              </div>
+              {activeStudy.crossReferences.map((cr, idx) => (
+                <button
+                  key={`${cr.reference}-${idx}`}
                   onClick={() => jumpToVerse(cr.bookId, cr.chapter, cr.verse)}
                   className="w-full text-left p-3 rounded-xl bg-pure hover:bg-subtle/60 transition-colors shadow-soft"
                 >
@@ -1251,6 +1290,68 @@ export default function BibleView() {
           )}
         </div>
       </aside>
+
+      {/* Unified Verse Study Popup with Slide Tabs (Meanings, ALL Cross-refs, Summaries, Free FLUX Image) */}
+      {activeVerseObj && (
+        <VerseStudyPopup
+          open={popupOpen}
+          onClose={() => setPopupOpen(false)}
+          initialTab={popupTab}
+          bookId={bookId}
+          bookName={currentBook?.bookName || activeVerseObj.bookName}
+          chapter={chapter}
+          verse={activeVerseObj.verse}
+          totalVerses={verses.length}
+          primaryText={getPrimaryText(activeVerseObj)}
+          englishText={activeVerseObj.kjvText || activeVerseObj.webText || ''}
+          secondaryText={getSecondaryText(activeVerseObj)}
+          language={language}
+          readerFont={readerFont}
+          highlightColor={highlights[`${bookId}-${chapter}-${activeVerseObj.verse}`]}
+          isBookmarked={bookmarkedRefs.has(`${currentBook?.bookName || activeVerseObj.bookName} ${chapter}:${activeVerseObj.verse}`)}
+          study={activeStudy}
+          studyLoading={!!studyLoading[`${bookId}-${chapter}-${activeVerseObj.verse}-${language}`]}
+          studyError={studyError[`${bookId}-${chapter}-${activeVerseObj.verse}-${language}`]}
+          summaries={summariesByVerse[`${bookId}-${chapter}-${activeVerseObj.verse}`] || []}
+          presets={galleryPresets}
+          onPrevVerse={() => {
+            if (activeVerseObj.verse > 1) {
+              const prev = activeVerseObj.verse - 1;
+              setActiveVerse(prev);
+              void fetchStudyForVerse(prev);
+            }
+          }}
+          onNextVerse={() => {
+            if (activeVerseObj.verse < verses.length) {
+              const next = activeVerseObj.verse + 1;
+              setActiveVerse(next);
+              void fetchStudyForVerse(next);
+            }
+          }}
+          onApplyHighlight={color => applyHighlight([toLinkedRef(activeVerseObj)], color)}
+          onClearHighlight={() => removeHighlight([`${bookId}-${chapter}-${activeVerseObj.verse}`])}
+          onBookmark={() => void handleBookmark(activeVerseObj)}
+          onWriteSummary={() => {
+            setPopupOpen(false);
+            openSummaryComposerForVerse(activeVerseObj);
+          }}
+          onCopyVerse={() => handleCopyVerse(activeVerseObj)}
+          onSaveWord={w => {
+            setPopupOpen(false);
+            handleAddWordToNote(w, activeVerseObj.verse);
+          }}
+          onOpenNotes={() => {
+            setPopupOpen(false);
+            setTab('notes');
+          }}
+          onJumpToVerse={(tb, tc, tv) => {
+            setPopupOpen(false);
+            jumpToVerse(tb, tc, tv);
+          }}
+          onOpenInGallery={item => openGalleryEditor(item)}
+          notify={notify}
+        />
+      )}
 
       {/* Mobile / Tablet Word Occurrence Drawer */}
       <AnimatePresence>

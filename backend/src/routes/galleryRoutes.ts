@@ -240,6 +240,74 @@ async function discoverMinimalPhotos(query: string): Promise<{ provider: 'searxn
   return { provider: 'wikimedia-commons', items: fallback };
 }
 
+function pruneGeneratedFluxFiles(uploadsDir: string, maxKeep = 80): void {
+  try {
+    const fluxFiles = fs
+      .readdirSync(uploadsDir)
+      .filter(f => f.startsWith('flux_') && /\.(jpg|jpeg|png|webp)$/i.test(f))
+      .map(f => ({ name: f, mtime: fs.statSync(path.join(uploadsDir, f)).mtimeMs }))
+      .sort((a, b) => b.mtime - a.mtime);
+    for (const old of fluxFiles.slice(maxKeep)) {
+      try { fs.unlinkSync(path.join(uploadsDir, old.name)); } catch {}
+    }
+  } catch {}
+}
+
+function getAspectDimensions(ratio?: string): { width: number; height: number } {
+  switch (ratio) {
+    case '4:5': return { width: 768, height: 960 };
+    case '1:1': return { width: 768, height: 768 };
+    case '9:16': return { width: 720, height: 1280 };
+    case '16:9': return { width: 1024, height: 576 };
+    default: return { width: 1024, height: 768 };
+  }
+}
+
+/**
+ * Generates a real photorealistic cloud image using Pollinations.ai FLUX (free, keyless).
+ * Downloads bytes server-side into /gallery_uploads so frontend Canvas editing and public
+ * sharing work cleanly without cross-origin canvas tainting.
+ */
+async function generateFreeFluxImage(
+  prompt: string,
+  aspectRatio?: string
+): Promise<{ imageUrl: string; seed: number; model: string } | null> {
+  const { width, height } = getAspectDimensions(aspectRatio);
+  const seed = Math.floor(Math.random() * 9_000_000) + 1000;
+  const compactPrompt = prompt.slice(0, 620);
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(compactPrompt)}?width=${width}&height=${height}&model=flux&nologo=true&seed=${seed}`;
+
+  try {
+    const resp = await fetch(url, {
+      headers: { 'User-Agent': 'BibleMindApp/2.9' },
+      signal: AbortSignal.timeout(28000)
+    });
+    if (!resp.ok) {
+      console.warn(`[Gallery FLUX] Upstream status ${resp.status}`);
+      return null;
+    }
+    const contentType = String(resp.headers.get('content-type') || '').toLowerCase();
+    if (!contentType.startsWith('image/')) {
+      console.warn(`[Gallery FLUX] Unexpected content-type: ${contentType}`);
+      return null;
+    }
+    const buffer = Buffer.from(await resp.arrayBuffer());
+    if (buffer.length < 5000 || buffer.length > MAX_DATA_URL_BYTES) {
+      console.warn(`[Gallery FLUX] Unexpected byte length: ${buffer.length}`);
+      return null;
+    }
+    const ext = contentType.includes('png') ? 'png' : contentType.includes('webp') ? 'webp' : 'jpg';
+    const uploadsDir = getGalleryUploadsDir();
+    const filename = `flux_${Date.now()}_${seed}.${ext}`;
+    fs.writeFileSync(path.join(uploadsDir, filename), buffer);
+    pruneGeneratedFluxFiles(uploadsDir, 80);
+    return { imageUrl: `/gallery_uploads/${filename}`, seed, model: 'pollinations-flux' };
+  } catch (err) {
+    console.warn('[Gallery FLUX] Generation failed:', (err as Error).message);
+    return null;
+  }
+}
+
 /**
  * GET /api/gallery/presets
  */
@@ -249,7 +317,9 @@ router.get('/presets', (_req: Request, res: Response) => {
     data: VERSE_REALITY_PRESETS,
     meta: {
       searxngConfigured: Boolean(process.env.SEARXNG_URL),
-      liveAiImageConfigured: Boolean(process.env.OPENAI_API_KEY_LIVE || process.env.GEMINI_API_KEY)
+      liveAiImageConfigured: true,
+      imageEngine: 'pollinations-flux',
+      note: 'Free cloud FLUX generation via Pollinations.ai (no API key required).'
     }
   });
 });
@@ -337,11 +407,12 @@ router.post('/save-external', (req: Request, res: Response) => {
 
 /**
  * POST /api/gallery/visualize
- * Verse-to-Reality prompt builder + image matcher (with live HuggingFace attempt when valid key is set).
+ * Generates real verse-inspired photography via free cloud Pollinations.ai FLUX,
+ * falling back cleanly to SearXNG / Wikimedia / local clean art only if upstream fails.
  */
 router.post('/visualize', async (req: Request, res: Response) => {
   const ownerId = getRequestOwnerId(req) || 'public';
-  const { bookId, chapter, verse, reference, verseText, language, moodPrompt, presetId } = req.body || {};
+  const { bookId, chapter, verse, reference, verseText, englishText, language, moodPrompt, presetId, aspectRatio } = req.body || {};
 
   if (!reference || !verseText) {
     res.status(400).json({ success: false, error: 'Verse reference and text are required.' });
@@ -350,15 +421,29 @@ router.post('/visualize', async (req: Request, res: Response) => {
 
   const cleanRef = String(reference).trim().slice(0, 120);
   const cleanText = String(verseText).trim().slice(0, 800);
+  // FLUX responds best to English scene descriptions when user is reading in Telugu/Hebrew/Greek
+  const sceneBasis = typeof englishText === 'string' && englishText.trim() ? englishText.trim().slice(0, 220) : cleanText;
   const preset = VERSE_REALITY_PRESETS.find(p => p.id === presetId) || VERSE_REALITY_PRESETS[0];
-  const prompt = buildRealisticPrompt(cleanRef, cleanText, preset, moodPrompt ? String(moodPrompt) : undefined);
+  const prompt = buildRealisticPrompt(cleanRef, sceneBasis, preset, moodPrompt ? String(moodPrompt) : undefined);
 
-  const themes = [...preset.themes, ...inferThemesFromVerse(`${cleanText} ${moodPrompt || ''}`)];
-  let imageUrl = pickImageForTheme(themes, cleanRef);
-  let source: StoredGalleryItem['source'] = 'library-artwork';
+  let imageUrl = '';
+  let source: StoredGalleryItem['source'] = 'ai-generated';
+  let engine = 'pollinations-flux';
+  let note = 'Generated live with Pollinations FLUX (free cloud model).';
 
-  // Try real Wikimedia minimal photo matching the preset's scene when user explicitly picks a preset
-  if (presetId) {
+  // 1. Live free cloud generation via Pollinations.ai FLUX
+  const flux = await generateFreeFluxImage(prompt, typeof aspectRatio === 'string' ? aspectRatio : undefined);
+  if (flux) {
+    imageUrl = flux.imageUrl;
+    source = 'ai-generated';
+    engine = flux.model;
+  } else {
+    // 2. Honest fallback to real minimal photography if FLUX is busy/rate-limited/timed out
+    source = 'library-artwork';
+    engine = 'fallback-photo';
+    note = 'Free FLUX cloud endpoint was busy or timed out — matched a clean real photograph instead. Tap Regenerate to retry.';
+    const themes = [...preset.themes, ...inferThemesFromVerse(`${sceneBasis} ${moodPrompt || ''}`)];
+    imageUrl = pickImageForTheme(themes, cleanRef);
     try {
       const online = await discoverMinimalPhotos(preset.searchQuery);
       if (online.items.length > 0) {
@@ -388,8 +473,9 @@ router.post('/visualize', async (req: Request, res: Response) => {
 
   res.status(201).json({
     success: true,
-    data: item,
-    note: 'Verse-to-Reality scene prompt generated and matched to a clean minimal photograph. Configure a valid HF_API_KEY or OPENAI_API_KEY for live neural image rendering.'
+    data: { ...item, engine, note },
+    engine,
+    note
   });
 });
 

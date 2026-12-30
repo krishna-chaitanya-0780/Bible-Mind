@@ -1283,9 +1283,156 @@ router.get('/discover', async (req: Request, res: Response) => {
 });
 
 // ---------------- Byte-Range Real PDF Streaming Proxy (Archive.org only — SSRF-safe) ----------------
-const PDF_META_CACHE = new Map<string, { fileName: string; size: number; title: string; author: string; year: string }>();
+interface CachedPdfMeta {
+  fileName: string;
+  size: number;
+  title: string;
+  author: string;
+  year: string;
+}
 
-async function resolveArchivePdfInfo(id: string) {
+// Pre-seeded exact Archive.org PDF filenames/sizes so featured missionary books resolve in <2 ms
+// with zero cold metadata round-trip. Compact _bw.pdf editions are preferred for fast loading.
+const KNOWN_ARCHIVE_PDFS: Record<string, CachedPdfMeta> = {
+  hudsontaylorchin00tayl: {
+    fileName: 'hudsontaylorchin00tayl.pdf',
+    size: 51914152,
+    title: 'Hudson Taylor and the China Inland Mission : the growth of a work of God',
+    author: 'Taylor, Howard, 1862-1946',
+    year: '1918'
+  },
+  lifeofadoniramj00juds: {
+    fileName: 'lifeofadoniramj00juds.pdf',
+    size: 47015639,
+    title: 'The life of Adoniram Judson',
+    author: 'Judson, Edward, 1844-1914',
+    year: '1883'
+  },
+  christianmission00pursiala: {
+    fileName: 'christianmission00pursiala_bw.pdf',
+    size: 8834568,
+    title: 'Christian missions in Burma',
+    author: 'Purser, W. C. B. (William Charles Bertrand)',
+    year: '1911'
+  },
+  missionarytravel00livi: {
+    fileName: 'missionarytravel00livi.pdf',
+    size: 61726972,
+    title: 'Missionary travels and researches in South Africa',
+    author: 'Livingstone, David, 1813-1873',
+    year: '1858'
+  },
+  georgemllerofb00pier: {
+    fileName: 'georgemllerofb00pier_bw.pdf',
+    size: 17905849,
+    title: 'George Müller of Bristol and his witness to a prayer-hearing God',
+    author: 'Pierson, Arthur T. (Arthur Tappan), 1837-1911',
+    year: '1899'
+  },
+  lifeofgeorgeml00hard: {
+    fileName: 'lifeofgeorgeml00hard.pdf',
+    size: 21724966,
+    title: 'The life of George Müller : a record of faith triumphant',
+    author: 'Harding, William Henry',
+    year: '1914'
+  },
+  socialchristian00clogoog: {
+    fileName: 'socialchristian00clogoog.pdf',
+    size: 8874909,
+    title: 'Social Christianity in the Orient; the story of a man, a mission and a movement',
+    author: 'Clough, J. E. (John Everett), 1836-1910',
+    year: '1914'
+  },
+  withwithoutchris00sing: {
+    fileName: 'withwithoutchris00sing_bw.pdf',
+    size: 4685622,
+    title: 'With and without Christ',
+    author: 'Singh, Sundar, 1889-1929',
+    year: '1929'
+  },
+  panditaramabaist00dyer: {
+    fileName: 'panditaramabaist00dyer_bw.pdf',
+    size: 10086405,
+    title: 'Pandita Ramabai : the story of her life',
+    author: 'Dyer, Helen S',
+    year: '1900'
+  },
+  highcastehinduwo00ramaiala: {
+    fileName: 'highcastehinduwo00ramaiala_bw.pdf',
+    size: 4212621,
+    title: 'The high-caste Hindu woman',
+    author: 'Ramabai Sarasvati, Pandita, 1858-1922',
+    year: '1887'
+  },
+  thingsastheyarem00wilsuoft: {
+    fileName: 'thingsastheyarem00wilsuoft.pdf',
+    size: 23103379,
+    title: 'Things as they are; mission work in southern India',
+    author: 'Carmichael, Amy, 1867-1951',
+    year: '1905'
+  },
+  fromsunriseland00carmgoog: {
+    fileName: 'fromsunriseland00carmgoog.pdf',
+    size: 13818607,
+    title: 'From Sunrise Land: Letters from Japan',
+    author: 'Amy Carmichael',
+    year: '1895'
+  },
+  lifeofwilliamcar00smit: {
+    fileName: 'lifeofwilliamcar00smit_bw.pdf',
+    size: 27455737,
+    title: 'The life of William Carey, D.D.',
+    author: 'Smith, George, 1833-1919',
+    year: '1885'
+  },
+  pilgrimsprogress00buny: {
+    fileName: 'pilgrimsprogress00buny_bw.pdf',
+    size: 16107786,
+    title: "The pilgrim's progress: from this world to that which is to come",
+    author: 'Bunyan, John, 1628-1688',
+    year: '1921'
+  },
+  'PrayingHyde-JohnHydesPrayerLife-ByFrancisMcgaw': {
+    fileName: 'PrayingHyde.pdf',
+    size: 5986442,
+    title: "Praying Hyde - John Hyde's Prayer Life",
+    author: 'Francis McGaw',
+    year: 'Public Domain'
+  }
+};
+
+const PDF_META_CACHE_PATH = path.join(__dirname, '../../data/app_store/pdf_meta_cache.json');
+const PDF_META_CACHE = new Map<string, CachedPdfMeta>(Object.entries(KNOWN_ARCHIVE_PDFS));
+
+function loadPersistedPdfMeta(): void {
+  try {
+    if (!fs.existsSync(PDF_META_CACHE_PATH)) return;
+    const raw = JSON.parse(fs.readFileSync(PDF_META_CACHE_PATH, 'utf-8')) as Record<string, CachedPdfMeta>;
+    for (const [k, v] of Object.entries(raw || {})) {
+      if (v?.fileName && !PDF_META_CACHE.has(k)) {
+        PDF_META_CACHE.set(k, v);
+      }
+    }
+  } catch {}
+}
+
+function persistPdfMeta(): void {
+  try {
+    const dir = path.dirname(PDF_META_CACHE_PATH);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const obj: Record<string, CachedPdfMeta> = {};
+    for (const [k, v] of PDF_META_CACHE.entries()) {
+      obj[k] = v;
+    }
+    const tmp = `${PDF_META_CACHE_PATH}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(obj), 'utf-8');
+    fs.renameSync(tmp, PDF_META_CACHE_PATH);
+  } catch {}
+}
+
+loadPersistedPdfMeta();
+
+async function resolveArchivePdfInfo(id: string): Promise<CachedPdfMeta | null> {
   const cached = PDF_META_CACHE.get(id);
   if (cached) return cached;
 
@@ -1300,14 +1447,14 @@ async function resolveArchivePdfInfo(id: string) {
     files?: Array<{ name?: string; size?: string }>;
   };
 
-  const pdfs = (meta.files || []).filter(f => f.name && /\.pdf$/i.test(f.name) && !/_bw\.pdf$/i.test(f.name));
-  // Prefer compact PDFs if multiple editions exist (< 120 MB)
-  pdfs.sort((a, b) => Number(a.size || 0) - Number(b.size || 0));
-  const picked = pdfs.find(f => Number(f.size || 0) > 100000) || pdfs[0];
+  const allPdfs = (meta.files || []).filter(f => f.name && /\.pdf$/i.test(f.name) && !/_text\.pdf$/i.test(f.name));
+  // Prefer compact editions (including _bw.pdf) for much faster streaming on mobile & desktop
+  allPdfs.sort((a, b) => Number(a.size || 0) - Number(b.size || 0));
+  const picked = allPdfs.find(f => Number(f.size || 0) > 100000) || allPdfs[0];
   if (!picked?.name) return null;
 
   const creator = meta.metadata?.creator;
-  const info = {
+  const info: CachedPdfMeta = {
     fileName: picked.name,
     size: Number(picked.size || 0),
     title: String(meta.metadata?.title || id).slice(0, 140),
@@ -1315,6 +1462,7 @@ async function resolveArchivePdfInfo(id: string) {
     year: meta.metadata?.year ? String(meta.metadata.year) : 'Public Domain'
   };
   PDF_META_CACHE.set(id, info);
+  persistPdfMeta();
   return info;
 }
 
@@ -1333,6 +1481,7 @@ router.get('/pdf-info/:identifier', async (req: Request, res: Response) => {
       res.status(404).json({ success: false, error: 'No PDF edition available for this item.' });
       return;
     }
+    res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
     res.json({
       success: true,
       data: {
@@ -1366,11 +1515,12 @@ async function fetchPdfToCache(id: string, upstreamUrl: string): Promise<string 
   if (existing) return existing;
 
   const job = (async () => {
-    const tmp = `${target}.tmp`;
+    const tmp = `${target}.${Date.now()}.tmp`;
     try {
       const resp = await fetch(upstreamUrl, {
         headers: { 'User-Agent': 'BibleMindApp/2.9' },
-        redirect: 'follow'
+        redirect: 'follow',
+        signal: AbortSignal.timeout(90000)
       });
       if (!resp.ok || !resp.body) return null;
       const { Readable } = await import('stream');
@@ -1393,9 +1543,32 @@ async function fetchPdfToCache(id: string, upstreamUrl: string): Promise<string 
 }
 
 /**
+ * Non-blocking startup warm-up for the smallest featured missionary books
+ * so they serve instantaneously from local disk via HTTP 206 Range.
+ */
+export function warmFeaturedBooksCache(): void {
+  const priorityIds = [
+    'highcastehinduwo00ramaiala', // 4.2 MB
+    'withwithoutchris00sing',     // 4.7 MB
+    'PrayingHyde-JohnHydesPrayerLife-ByFrancisMcgaw' // 6.0 MB
+  ];
+  setTimeout(() => {
+    void (async () => {
+      for (const id of priorityIds) {
+        const info = KNOWN_ARCHIVE_PDFS[id];
+        if (!info) continue;
+        const upstreamUrl = `https://archive.org/download/${encodeURIComponent(id)}/${info.fileName.split('/').map(encodeURIComponent).join('/')}`;
+        await fetchPdfToCache(id, upstreamUrl);
+      }
+    })();
+  }, 4000);
+}
+
+/**
  * GET /api/library/pdf/:identifier
- * Serves cached real PDFs (<=30 MB) via Express native HTTP 206 Range streaming
- * (zero Archive.org rate-limit 502s!), and proxies larger PDFs with Range + retry.
+ * Instant local-disk HTTP 206 Range serving when cached; otherwise streams the
+ * requested Range directly from Archive.org immediately (never blocking page 1!)
+ * while warming local disk cache in the background for compact editions (<= 35 MB).
  */
 router.get('/pdf/:identifier', async (req: Request, res: Response) => {
   const id = String(req.params.identifier || '').trim();
@@ -1412,16 +1585,20 @@ router.get('/pdf/:identifier', async (req: Request, res: Response) => {
     }
 
     const upstreamUrl = `https://archive.org/download/${encodeURIComponent(id)}/${info.fileName.split('/').map(encodeURIComponent).join('/')}`;
+    ensurePdfCacheDir();
+    const cachedPath = path.join(PDF_CACHE_DIR, `${id}.pdf`);
 
-    // Fast reliable path: cache compact public-domain PDFs (<= 30 MB) locally so mobile & desktop range flips never hit 502
-    if (info.size > 0 && info.size <= 30 * 1024 * 1024) {
-      const cachedPath = await fetchPdfToCache(id, upstreamUrl);
-      if (cachedPath && fs.existsSync(cachedPath)) {
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Cache-Control', 'public, max-age=86400');
-        res.sendFile(cachedPath);
-        return;
-      }
+    // 1. Instant path: file already cached on disk — serve HTTP 206 Range natively
+    if (fs.existsSync(cachedPath) && fs.statSync(cachedPath).size > 50000) {
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+      res.sendFile(cachedPath);
+      return;
+    }
+
+    // 2. Non-blocking background warm-up for compact books (<= 35 MB) so pages 2..N hit local disk
+    if (info.size > 0 && info.size <= 35 * 1024 * 1024 && !PDF_INFLIGHT.has(id)) {
+      void fetchPdfToCache(id, upstreamUrl);
     }
 
     const headers: Record<string, string> = { 'User-Agent': 'BibleMindApp/2.9' };
@@ -1429,11 +1606,11 @@ router.get('/pdf/:identifier', async (req: Request, res: Response) => {
       headers.Range = String(req.headers.range);
     }
 
-    // Retry once on transient upstream 5xx / network resets
+    // Stream immediately from Archive.org with 1 fast retry on transient 5xx
     const fetchWithRetry = async () => {
       for (let attempt = 0; attempt < 2; attempt++) {
         const controller = new AbortController();
-        const connectTimer = setTimeout(() => controller.abort(), 20000);
+        const connectTimer = setTimeout(() => controller.abort(), 15000);
         try {
           const r = await fetch(upstreamUrl, { headers, redirect: 'follow', signal: controller.signal });
           clearTimeout(connectTimer);
@@ -1442,7 +1619,7 @@ router.get('/pdf/:identifier', async (req: Request, res: Response) => {
           clearTimeout(connectTimer);
           if (attempt === 1) throw e;
         }
-        await new Promise(r => setTimeout(r, 350));
+        await new Promise(r => setTimeout(r, 250));
       }
       throw new Error('Upstream PDF unavailable');
     };
@@ -1457,7 +1634,7 @@ router.get('/pdf/:identifier', async (req: Request, res: Response) => {
     res.status(upstream.status);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Accept-Ranges', 'bytes');
-    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Cache-Control', 'public, max-age=604800');
     const cr = upstream.headers.get('content-range');
     if (cr) res.setHeader('Content-Range', cr);
     const cl = upstream.headers.get('content-length');
