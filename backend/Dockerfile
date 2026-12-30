@@ -1,27 +1,25 @@
-# Backend Dockerfile - Build from source
+# Backend Dockerfile - Build from source (Railway / Render ready)
 FROM node:20-alpine
 
 WORKDIR /app
 
-# Copy package files first (for caching)
+# Copy manifests & Prisma schema first (postinstall runs prisma generate)
 COPY package*.json ./
-
-# Install ALL dependencies (including dev for build)
-RUN npm install
-
-# Copy source code and data
-COPY src/ ./src/
-COPY data/ ./data/
+COPY prisma/ ./prisma/
 COPY tsconfig.json ./
+COPY src/ ./src/
 
-# Build TypeScript
-RUN npm run build
+# Install dependencies without double-running postinstall build
+RUN npm install --no-audit --no-fund --ignore-scripts
 
-# Remove dev dependencies
-RUN npm prune --production
+# Copy Bible data & clean artwork assets (secrets/app_store excluded via .dockerignore)
+COPY data/ ./data/
+COPY public/clean_art/ ./public/clean_art/
+COPY public/generated_images/ ./public/generated_images/
 
-# Expose port
+# Ensure dist is freshly built and prune dev dependencies
+RUN npm run build && npm prune --production
+
 EXPOSE 3001
 
-# Start server
 CMD ["node", "dist/index.js"]

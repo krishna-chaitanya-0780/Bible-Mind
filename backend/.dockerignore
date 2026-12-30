@@ -1,0 +1,10 @@
+node_modules
+dist
+.env
+.env.*
+.jwt_secret
+data/app_store
+public/shared_cards
+public/gallery_uploads
+public/generated_music
+*.log
