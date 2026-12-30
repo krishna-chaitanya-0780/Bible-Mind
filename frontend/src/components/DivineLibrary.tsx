@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Search, Book, Users, ChevronRight, ExternalLink, MapPin, Languages, BookOpen } from 'lucide-react';
-import InterlinearView from './InterlinearView';
+import { X, Search, Book, Users, ChevronRight, ExternalLink, MapPin, BookOpen } from 'lucide-react';
 import KidsStoriesView from './KidsStoriesView';
 
 interface BiblicalItem {
@@ -21,7 +20,7 @@ interface DivineLibraryProps {
 }
 
 export default function DivineLibrary({ onClose }: DivineLibraryProps) {
-    const [activeTab, setActiveTab] = useState<'names' | 'places' | 'wordstudy' | 'kidsstories'>('names');
+    const [activeTab, setActiveTab] = useState<'names' | 'places' | 'kidsstories'>('names');
     const [names, setNames] = useState<BiblicalItem[]>([]);
     const [places, setPlaces] = useState<BiblicalItem[]>([]);
     const [loading, setLoading] = useState(true);
@@ -83,7 +82,7 @@ export default function DivineLibrary({ onClose }: DivineLibraryProps) {
                 className="fixed inset-0 bg-black/80 backdrop-blur-sm z-40" onClick={onClose} />
 
             <motion.div initial={{ opacity: 0, y: 50 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 50 }}
-                className="fixed inset-4 md:inset-10 bg-[#0a0a0a] rounded-2xl border border-gold-500/20 shadow-2xl z-50 flex flex-col overflow-hidden">
+                className="fixed inset-4 md:inset-10 bg-slate-950/85 backdrop-blur-xl rounded-2xl border border-white/10 shadow-2xl z-50 flex flex-col overflow-hidden">
 
                 {/* Header */}
                 <div className="flex-none p-4 md:p-6 border-b border-white/10 bg-gradient-to-r from-amber-950/50 to-purple-950/50">
@@ -92,16 +91,14 @@ export default function DivineLibrary({ onClose }: DivineLibraryProps) {
                             <div className="w-12 h-12 rounded-xl bg-gold-500/20 flex items-center justify-center">
                                 {activeTab === 'names' ? <Users className="w-6 h-6 text-gold-400" /> :
                                     activeTab === 'places' ? <MapPin className="w-6 h-6 text-gold-400" /> :
-                                        activeTab === 'wordstudy' ? <Languages className="w-6 h-6 text-gold-400" /> :
-                                            <BookOpen className="w-6 h-6 text-gold-400" />}
+                                        <BookOpen className="w-6 h-6 text-gold-400" />}
                             </div>
                             <div>
                                 <h2 className="text-2xl font-bold text-gold-200">Small References</h2>
                                 <p className="text-sm text-slate-400">
                                     {activeTab === 'names' ? 'Biblical Names & Meanings' :
                                         activeTab === 'places' ? 'Biblical Places & Meanings' :
-                                            activeTab === 'wordstudy' ? 'Hebrew/Greek to Telugu & English' :
-                                                'Bible Stories for Children'}
+                                            'Bible Stories for Children'}
                                 </p>
                             </div>
                         </div>
@@ -118,10 +115,7 @@ export default function DivineLibrary({ onClose }: DivineLibraryProps) {
                             className={`flex-1 py-2.5 rounded-lg text-sm font-medium flex items-center justify-center gap-2 ${activeTab === 'places' ? 'bg-emerald-500/30 text-emerald-200' : 'bg-white/5 text-slate-400 hover:bg-white/10'}`}>
                             <MapPin className="w-4 h-4" /> Places
                         </button>
-                        <button onClick={() => { setActiveTab('wordstudy'); setCategoryFilter(null); setSelectedItem(null); }}
-                            className={`flex-1 py-2.5 rounded-lg text-sm font-medium flex items-center justify-center gap-2 ${activeTab === 'wordstudy' ? 'bg-blue-500/30 text-blue-200' : 'bg-white/5 text-slate-400 hover:bg-white/10'}`}>
-                            <Languages className="w-4 h-4" /> Word Study
-                        </button>
+
                         <button onClick={() => { setActiveTab('kidsstories'); setCategoryFilter(null); setSelectedItem(null); }}
                             className={`flex-1 py-2.5 rounded-lg text-sm font-medium flex items-center justify-center gap-2 ${activeTab === 'kidsstories' ? 'bg-amber-500/30 text-amber-200' : 'bg-white/5 text-slate-400 hover:bg-white/10'}`}>
                             <BookOpen className="w-4 h-4" /> Kids Stories
@@ -153,14 +147,7 @@ export default function DivineLibrary({ onClose }: DivineLibraryProps) {
                 </div>
 
                 {/* Content */}
-                <div className="flex-1 overflow-hidden flex bg-[#0c0c0c]">
-                    {/* Word Study Tab */}
-                    {activeTab === 'wordstudy' && (
-                        <div className="p-6 w-full overflow-y-auto">
-                            <InterlinearView />
-                        </div>
-                    )}
-
+                <div className="flex-1 overflow-hidden flex bg-transparent">
                     {/* Kids Stories Tab */}
                     {activeTab === 'kidsstories' && (
                         <div className="p-6 w-full overflow-y-auto">
@@ -202,7 +189,7 @@ export default function DivineLibrary({ onClose }: DivineLibraryProps) {
                             <AnimatePresence mode="wait">
                                 {selectedItem && (
                                     <motion.div key={selectedItem.name} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }}
-                                        className="flex-1 overflow-y-auto p-6 bg-[#0c0c0c]">
+                                        className="flex-1 overflow-y-auto p-6 bg-slate-950/45 backdrop-blur-md">
                                         <button onClick={() => setSelectedItem(null)} className="md:hidden mb-4 text-sm text-slate-400">← Back</button>
 
                                         <div className="text-center mb-8">

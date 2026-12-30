@@ -350,9 +350,10 @@ class BibleAPI {
     };
   }
 
-  // Search
-  async searchVerses(query: string, limit: number = 20): Promise<BibleVerse[]> {
-    return this.fetch<BibleVerse[]>(`/search?q=${encodeURIComponent(query)}&limit=${limit}`);
+  // Search verses. Pass limit=0 to get ALL matches (uncapped).
+  async searchVerses(query: string, limit: number = 0): Promise<BibleVerse[]> {
+    const limitParam = limit <= 0 ? 'all' : String(limit);
+    return this.fetch<BibleVerse[]>(`/search?q=${encodeURIComponent(query)}&limit=${limitParam}`);
   }
 
   // AI-Generated Verse Word Meanings (with caching)
@@ -438,19 +439,20 @@ class BibleAPI {
     };
 
     try {
-      // First try local offline search
-      const localResults = await this.searchTeluguLocal(query, romanToTelugu, limit);
-      if (localResults.length > 0) {
-        return localResults;
-      }
-
-      // Fallback to API if local search returns nothing
+      // Always try the backend API first, as it searches all 66 books with the full database
       const response = await fetch(`${this.baseUrl}/telugu/search?q=${encodeURIComponent(query)}&limit=${limit}`);
-      if (!response.ok) {
-        throw new Error(`API Error: ${response.statusText}`);
+      if (response.ok) {
+        const json = await response.json();
+        if (json.data && json.data.length > 0) {
+          return json.data;
+        }
       }
-      const json = await response.json();
-      return json.data || [];
+    } catch (error) {
+      console.warn('Backend Telugu search failed, falling back to local offline search:', error);
+    }
+
+    try {
+      return await this.searchTeluguLocal(query, romanToTelugu, limit);
     } catch (error) {
       console.error('Telugu search error:', error);
       return [];

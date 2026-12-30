@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, ImageIcon, RefreshCw, Sparkles, AlertCircle } from 'lucide-react';
+import { ArrowLeft, ImageIcon, RefreshCw, Sparkles, AlertCircle, X } from 'lucide-react';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
 
@@ -234,7 +234,7 @@ export default function VerseGallery({ onBack }: { onBack: () => void }) {
                                 onClick={() => setSelectedImage(null)}
                                 className="absolute top-4 right-4 p-2 bg-black/50 rounded-full text-white hover:bg-white/20 transition-colors"
                             >
-                                <AlertCircle className="rotate-45" size={24} />
+                                <X size={24} />
                             </button>
                         </motion.div>
                     </motion.div>

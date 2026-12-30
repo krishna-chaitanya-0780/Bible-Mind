@@ -48,7 +48,8 @@ const HebrewGreekGlossary: React.FC<HebrewGreekGlossaryProps> = ({ isOpen, onClo
             const filtered = allWords.filter(word =>
                 word.word.toLowerCase().includes(lowerQuery) ||
                 word.gloss.toLowerCase().includes(lowerQuery) ||
-                word.strongsNumber.toLowerCase().includes(lowerQuery)
+                word.strongsNumber.toLowerCase().includes(lowerQuery) ||
+                (word.telugu && word.telugu.includes(query))
             );
             setResults(filtered.slice(0, 50));
         } catch (e) {
@@ -107,7 +108,7 @@ const HebrewGreekGlossary: React.FC<HebrewGreekGlossaryProps> = ({ isOpen, onClo
                                 type="text"
                                 value={query}
                                 onChange={(e) => setQuery(e.target.value)}
-                                placeholder="Search Hebrew or Greek words..."
+                                placeholder="Search Hebrew, Greek, Telugu words..."
                                 className="w-full bg-white/5 border border-white/10 rounded-full px-12 py-3 text-crema-100 focus:outline-none focus:border-gold-500/50 placeholder:text-slate-600"
                             />
                             {loading && <Loader2 size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-gold-500 animate-spin" />}
@@ -129,7 +130,8 @@ const HebrewGreekGlossary: React.FC<HebrewGreekGlossaryProps> = ({ isOpen, onClo
                                         >
                                             <div className="text-2xl font-serif text-gold-200 mb-1">{word.word}</div>
                                             <div className="text-xs text-slate-500 font-mono">{word.strongsNumber}</div>
-                                            <div className="text-sm text-slate-400 mt-2 line-clamp-2">{word.gloss}</div>
+                                            {word.telugu && <div className="text-sm text-amber-400 mt-1">{word.telugu}</div>}
+                                            <div className="text-sm text-slate-400 mt-1 line-clamp-2">{word.gloss}</div>
                                         </motion.button>
                                     ))}
                                 </div>
@@ -150,6 +152,7 @@ const HebrewGreekGlossary: React.FC<HebrewGreekGlossaryProps> = ({ isOpen, onClo
                                         <div>
                                             <span className="text-lg font-serif text-crema-100 mr-2">{word.word}</span>
                                             <span className="text-xs text-slate-500 font-mono">{word.strongsNumber}</span>
+                                            {word.telugu && <span className="text-sm text-amber-400 ml-2">{word.telugu}</span>}
                                             <p className="text-sm text-slate-400 mt-1 line-clamp-1">{word.gloss}</p>
                                         </div>
                                         <ArrowRight size={16} className="text-slate-500" />
@@ -184,9 +187,19 @@ const HebrewGreekGlossary: React.FC<HebrewGreekGlossaryProps> = ({ isOpen, onClo
                                     </div>
                                 </div>
 
+                                {/* Telugu Meaning */}
+                                {selectedWord.telugu && (
+                                    <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                                        <div className="flex items-center gap-2 text-amber-400 mb-2">
+                                            <span className="text-xs uppercase tracking-widest font-semibold">తెలుగు అర్థం (Telugu Meaning)</span>
+                                        </div>
+                                        <p className="text-2xl text-amber-200">{selectedWord.telugu}</p>
+                                    </div>
+                                )}
+
                                 {/* Definition */}
                                 <div>
-                                    <h3 className="text-xs uppercase tracking-widest text-gold-500/70 mb-3">Definition</h3>
+                                    <h3 className="text-xs uppercase tracking-widest text-gold-500/70 mb-3">Definition (English)</h3>
                                     <p className="text-2xl text-crema-100 font-serif leading-relaxed">{selectedWord.gloss}</p>
                                 </div>
 

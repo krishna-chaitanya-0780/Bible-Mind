@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, ChevronDown, Loader2, Book, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, Loader2, X, Settings } from 'lucide-react';
 import { bibleAPI, BibleVerse, CrossReference } from '../api/bibleApi';
 import { useSettings } from '../contexts/SettingsContext';
 import { useBible } from '../contexts/BibleContext';
@@ -22,7 +22,7 @@ export default function SimpleBibleReader() {
     const [showBookSelector, setShowBookSelector] = useState(false);
     const [showChapterSelector, setShowChapterSelector] = useState(false);
     const [testamentFilter, setTestamentFilter] = useState<'old' | 'new'>('old');
-    const { fontSize, fontFamily } = useSettings();
+    const { fontSize, fontFamily, setIsSettingsOpen } = useSettings();
 
     const [selectedVerseForStudy, setSelectedVerseForStudy] = useState<BibleVerse | null>(null);
     const [selectedVerseForRefs, setSelectedVerseForRefs] = useState<BibleVerse | null>(null);
@@ -156,7 +156,7 @@ export default function SimpleBibleReader() {
                     selectedVerseForRefs.bookId,
                     selectedVerseForRefs.chapter,
                     selectedVerseForRefs.verse,
-                    8
+                    100
                 );
 
                 const refs = resp.crossReferences || [];
@@ -235,17 +235,16 @@ export default function SimpleBibleReader() {
             <div className="flex-none px-4 py-3 z-20 space-y-3">
 
                 {/* Search Bar */}
-                <div className="max-w-4xl mx-auto w-full relative">
-                    <form onSubmit={handleSearch} className="relative">
+                <div className="max-w-3xl mx-auto w-full relative">
+                    <form onSubmit={handleSearch} className="relative group">
                         <input
                             type="text"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Search (English, Telugu, or Roman: devudu, yesu...)..."
-                            className="w-full bg-white/5 border border-white/10 rounded-xl py-2 pl-4 pr-10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-gold-500/50 focus:ring-1 focus:ring-gold-500/50 transition-all font-sans"
+                            placeholder="Search verses..."
+                            className="w-full bg-transparent border-b border-white/10 py-3 pl-2 pr-10 text-sm text-crema-50 placeholder:text-slate-600 focus:outline-none focus:border-gold-500/50 transition-all font-sans"
                         />
-                        <button type="submit" className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-gold-500">
-                            {/* search icon placeholder, using text for now or Lucide if available */}
+                        <button type="submit" className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-600 group-hover:text-gold-500/50 transition-colors">
                             🔍
                         </button>
                     </form>
@@ -258,47 +257,55 @@ export default function SimpleBibleReader() {
                         {/* Book Selector */}
                         <button
                             onClick={() => setShowBookSelector(true)}
-                            className="flex items-center gap-2 px-3 py-1.5 bg-white/5 hover:bg-white/10 rounded-lg text-gold-200 text-sm font-medium transition-all whitespace-nowrap"
+                            className="flex items-center gap-2 px-3 py-1.5 hover:bg-white/5 rounded-lg text-crema-100 text-sm font-medium transition-all whitespace-nowrap"
                         >
-                            <Book className="w-3 h-3 text-gold-500" />
                             <span>{selectedBook?.bookName || 'Book'}</span>
-                            <ChevronDown className="w-3 h-3 text-gold-500/50" />
+                            <ChevronDown className="w-3 h-3 text-slate-600" />
                         </button>
 
                         {/* Chapter Selector */}
                         <button
                             onClick={() => setShowChapterSelector(true)}
-                            className="flex items-center gap-2 px-3 py-1.5 bg-white/5 hover:bg-white/10 rounded-lg text-white text-sm font-medium transition-all whitespace-nowrap"
+                            className="flex items-center gap-2 px-3 py-1.5 hover:bg-white/5 rounded-lg text-crema-100 text-sm font-medium transition-all"
                         >
-                            <span>Ch {selectedChapter}</span>
-                            <ChevronDown className="w-3 h-3 text-slate-500" />
+                            <span>Chapter {selectedChapter}</span>
+                            <ChevronDown className="w-3 h-3 text-slate-600" />
                         </button>
-
+                        
                         {/* Version Selector */}
-                        <div className="h-6 w-px bg-white/10 mx-1" />
                         <select
                             value={selectedVersion}
                             onChange={(e) => setSelectedVersion(e.target.value as any)}
-                            className="bg-white/5 hover:bg-white/10 text-white text-xs py-1.5 px-2 rounded-lg border-none focus:ring-1 focus:ring-gold-500/50 cursor-pointer appearance-none"
+                            className="bg-transparent text-slate-400 text-sm border border-white/10 rounded-lg px-2 py-1 ml-auto focus:outline-none focus:border-gold-500/50"
                         >
-                            <option value="english">🇺🇸 English (KJV)</option>
-                            <option value="telugu">🇮🇳 Telugu</option>
-                            <option value="hebrew">🇮🇱 Original (Heb/Gk)</option>
-                            <option value="hindi">🇮🇳 Hindi</option>
+                            <option value="english">English (WEB)</option>
+                            <option value="telugu">Telugu</option>
+                            <option value="hindi">Hindi</option>
+                            <option value="hebrew">Hebrew / Greek</option>
                         </select>
+                        
+                        {/* Settings Button */}
+                        <button
+                            onClick={() => setIsSettingsOpen(true)}
+                            className="p-2 hover:bg-white/5 rounded-lg text-slate-400"
+                        >
+                            <Settings className="w-4 h-4" />
+                        </button>
+
+
                     </div>
 
                     {/* Navigation Arrows */}
-                    <div className="flex items-center gap-1 pl-2">
+                    <div className="flex items-center gap-2">
                         <button
                             onClick={goToPrevChapter}
-                            className="p-1.5 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-all"
+                            className="p-2 rounded-full hover:bg-white/5 text-slate-500 hover:text-white transition-all"
                         >
                             <ChevronLeft className="w-4 h-4" />
                         </button>
                         <button
                             onClick={goToNextChapter}
-                            className="p-1.5 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-all"
+                            className="p-2 rounded-full hover:bg-white/5 text-slate-500 hover:text-white transition-all"
                         >
                             <ChevronRight className="w-4 h-4" />
                         </button>
@@ -318,9 +325,9 @@ export default function SimpleBibleReader() {
                             {verses.map((verse) => (
                                 <div
                                     key={verse.id}
-                                    className="group relative hover:bg-white/5 p-4 rounded-xl -mx-4 transition-colors"
+                                    className="group relative py-2 transition-colors flex items-start gap-4"
                                 >
-                                    <div className="absolute left-0 top-5 text-xs text-gold-500/60 font-bold w-6 text-right">
+                                    <div className="text-xs text-slate-600 font-medium pt-2 w-8 text-right shrink-0">
                                         {verse.verse}
                                     </div>
 
@@ -352,20 +359,76 @@ export default function SimpleBibleReader() {
                                             </p>
                                         )}
 
+                                        {/* Inline Cross References Panel */}
+                                        <AnimatePresence>
+                                            {selectedVerseForRefs?.id === verse.id && (
+                                                <motion.div
+                                                    initial={{ opacity: 0, height: 0 }}
+                                                    animate={{ opacity: 1, height: 'auto' }}
+                                                    exit={{ opacity: 0, height: 0 }}
+                                                    className="mt-3 p-4 rounded-xl bg-white/5 border border-white/10 space-y-3 overflow-hidden text-left"
+                                                >
+                                                    <div className="flex items-center justify-between pb-2 border-b border-white/5">
+                                                        <span className="text-xs uppercase tracking-widest text-gold-400 font-bold">
+                                                            📖 Cross References ({crossRefs.length})
+                                                        </span>
+                                                        <button
+                                                            onClick={() => setSelectedVerseForRefs(null)}
+                                                            className="text-xs text-slate-500 hover:text-white transition-colors"
+                                                        >
+                                                            Close
+                                                        </button>
+                                                    </div>
+
+                                                    {loadingCrossRefs ? (
+                                                        <div className="flex items-center justify-center py-6">
+                                                            <Loader2 className="w-5 h-5 animate-spin text-gold-500" />
+                                                        </div>
+                                                    ) : crossRefs.length > 0 ? (
+                                                        <div className="grid grid-cols-1 gap-2 max-h-60 overflow-y-auto pr-1">
+                                                            {crossRefs.map((r) => (
+                                                                <div
+                                                                    key={`${r.bookId}-${r.chapter}-${r.verse}`}
+                                                                    onClick={() => {
+                                                                        const book = books.find(b => b.bookId === r.bookId);
+                                                                        if (book) {
+                                                                            setSelectedBook(book);
+                                                                            setSelectedChapter(r.chapter);
+                                                                        }
+                                                                        setSelectedVerseForRefs(null);
+                                                                    }}
+                                                                    className="p-3 rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 hover:border-gold-500/30 transition-all cursor-pointer"
+                                                                >
+                                                                    <div className="text-xs font-bold text-gold-300 mb-1">{r.reference}</div>
+                                                                    <div className="text-sm text-slate-300 leading-relaxed font-serif">
+                                                                        {r.text || 'Text unavailable'}
+                                                                    </div>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    ) : (
+                                                        <div className="text-sm text-slate-500 italic py-2">
+                                                            No cross references found
+                                                        </div>
+                                                    )}
+                                                </motion.div>
+                                            )}
+                                        </AnimatePresence>
+
                                         {/* Interaction Bar */}
-                                        <div className="flex items-center gap-3 mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <div className="flex items-center gap-4 mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
                                             <button
-                                                onClick={() => setSelectedVerseForRefs(verse)}
-                                                className="text-[10px] uppercase tracking-wider text-slate-500 hover:text-gold-400 flex items-center gap-1"
-                                                title="View Cross references"
+                                                onClick={() => setSelectedVerseForRefs(selectedVerseForRefs?.id === verse.id ? null : verse)}
+                                                className="text-[10px] uppercase tracking-widest text-slate-500 hover:text-gold-400 transition-colors"
                                             >
-                                                🔗 Refs
+                                                {selectedVerseForRefs?.id === verse.id ? 'Hide Cross Refs' : 'Cross Refs'}
                                             </button>
+                                            <div className="w-1 h-1 rounded-full bg-white/10"></div>
                                             <button
                                                 onClick={() => handleVerseClick(verse)}
-                                                className="text-[10px] uppercase tracking-wider text-slate-500 hover:text-emerald-400 flex items-center gap-1"
+                                                className="text-[10px] uppercase tracking-widest text-slate-500 hover:text-emerald-400 transition-colors"
                                             >
-                                                📖 Study
+                                                Deep Study
                                             </button>
                                         </div>
                                     </div>
@@ -680,109 +743,7 @@ export default function SimpleBibleReader() {
                 )}
             </AnimatePresence>
 
-            {/* Cross References Modal */}
-            <AnimatePresence>
-                {selectedVerseForRefs && (
-                    <CrossReferencesModal
-                        verse={selectedVerseForRefs}
-                        crossRefs={crossRefs}
-                        loading={loadingCrossRefs}
-                        version={selectedVersion}
-                        onClose={() => setSelectedVerseForRefs(null)}
-                        onNavigate={(ref) => {
-                            const book = books.find(b => b.bookId === ref.bookId);
-                            if (book) {
-                                setSelectedBook(book);
-                                setSelectedChapter(ref.chapter);
-                            }
-                            setSelectedVerseForRefs(null);
-                        }}
-                    />
-                )}
-            </AnimatePresence>
         </div>
-    );
-}
-
-interface CrossReferencesModalProps {
-    verse: BibleVerse;
-    crossRefs: Array<CrossReference & { text?: string }>;
-    loading: boolean;
-    version: 'english' | 'telugu' | 'hebrew' | 'hindi';
-    onClose: () => void;
-    onNavigate: (ref: CrossReference) => void;
-}
-
-function CrossReferencesModal({ verse, crossRefs, loading, version, onClose, onNavigate }: CrossReferencesModalProps) {
-    return (
-        <>
-            <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50"
-                onClick={onClose}
-            />
-            <motion.div
-                initial={{ opacity: 0, y: 30, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 30, scale: 0.98 }}
-                className="fixed inset-x-4 top-24 bottom-10 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[680px] bg-[#111111] rounded-2xl border border-gold-500/20 shadow-2xl z-[60] flex flex-col overflow-hidden"
-            >
-                <div className="p-4 border-b border-white/10 flex items-center justify-between bg-[#0a0a0a]">
-                    <div>
-                        <h2 className="text-lg font-bold text-gold-300">Cross References</h2>
-                        <div className="text-xs text-slate-500 mt-1">
-                            {verse.bookName} {verse.chapter}:{verse.verse} • {version === 'hebrew' ? 'Original' : version}
-                        </div>
-                    </div>
-                    <button onClick={onClose} className="p-1 hover:bg-white/10 rounded-full">
-                        <X className="w-5 h-5 text-slate-400" />
-                    </button>
-                </div>
-
-                <div className="flex-1 overflow-y-auto p-4">
-                    {loading ? (
-                        <div className="flex items-center justify-center py-16">
-                            <Loader2 className="w-7 h-7 animate-spin text-gold-500" />
-                        </div>
-                    ) : crossRefs.length > 0 ? (
-                        <div className="space-y-3">
-                            {crossRefs.map((r) => (
-                                <button
-                                    key={`${r.bookId}-${r.chapter}-${r.verse}`}
-                                    onClick={() => onNavigate(r)}
-                                    className="w-full text-left p-4 rounded-xl bg-white/5 hover:bg-white/10 transition-colors border border-white/10"
-                                >
-                                    <div className="flex items-center justify-between gap-3">
-                                        <div className="text-sm font-bold text-gold-300">{r.reference}</div>
-                                        <div className="text-[10px] text-slate-500">Open</div>
-                                    </div>
-                                    {r.text ? (
-                                        <div
-                                            className="mt-2 text-sm text-slate-200 leading-relaxed"
-                                            dir={version === 'hebrew' && r.bookId <= 39 ? 'rtl' : 'ltr'}
-                                        >
-                                            {r.text}
-                                        </div>
-                                    ) : (
-                                        <div className="mt-2 text-sm text-slate-500 italic">Text unavailable</div>
-                                    )}
-                                </button>
-                            ))}
-                        </div>
-                    ) : (
-                        <div className="text-center text-slate-500 py-16">No cross references found</div>
-                    )}
-                </div>
-
-                <div className="p-4 border-t border-white/10 bg-[#0a0a0a]">
-                    <div className="text-[11px] text-slate-500">
-                        Cross references are computed automatically from the verse text.
-                    </div>
-                </div>
-            </motion.div>
-        </>
     );
 }
 

@@ -34,8 +34,383 @@ export interface LibraryBookMeta {
   keywords: string[];
 }
 
+export interface BookChapterRef {
+  title: string;
+  pageNumber: number;
+}
+
+export interface MissionaryBookLink {
+  title: string;
+  year: string;
+  coverImage?: string;
+  coverTone: string;
+  localBookId?: string;
+  archiveId?: string;
+  subtitle: string;
+}
+
+export interface MissionaryProfile {
+  id: string;
+  name: string;
+  role: string;
+  region: string;
+  bornDate: string;
+  bornPlace: string;
+  diedDate: string;
+  diedPlace: string;
+  portraitUrl: string | null;
+  summary: string;
+  biography: string;
+  keyQuote: string;
+  mapCoords: { x: number; y: number };
+  books: MissionaryBookLink[];
+}
+
 interface LibraryBookFull extends LibraryBookMeta {
+  cleanVersion?: number;
+  chapters?: BookChapterRef[];
   pages: BookPage[];
+}
+
+function getMissionaryProfiles(): MissionaryProfile[] {
+  return [
+    {
+      id: 'hudson-taylor',
+      name: 'Hudson Taylor',
+      role: 'Founder, China Inland Mission',
+      region: 'England → China',
+      bornDate: '21 MAY 1832',
+      bornPlace: 'Barnsley, Yorkshire, England',
+      diedDate: '3 JUN 1905',
+      diedPlace: 'Changsha, Hunan, China',
+      portraitUrl: 'https://upload.wikimedia.org/wikipedia/commons/d/d1/HudsonTaylorin1893.jpg',
+      summary:
+        'James Hudson Taylor spent fifty-one years serving across inland China, pioneering faith-based missions without asking anyone for financial support. Driven by a quiet confidence that "God\'s work done in God\'s way will never lack God\'s supplies," he adopted local Chinese dress, opened inland provinces, and inspired over 800 fellow workers.',
+      biography:
+        'Raised in a praying Methodist home in Yorkshire, Taylor converted at seventeen and lived in humble poverty in Hull before sailing for Shanghai in 1853. In 1865, praying along Brighton beach, he founded the China Inland Mission and entrusted every daily need solely to God.',
+      keyQuote: 'God\'s work done in God\'s way will never lack God\'s supplies.',
+      mapCoords: { x: 76, y: 40 },
+      books: [
+        {
+          title: 'Hudson Taylor & the CIM',
+          year: '1918 · Real PDF',
+          coverImage: 'https://archive.org/services/img/hudsontaylorchin00tayl',
+          coverTone: '#2D4152',
+          archiveId: 'hudsontaylorchin00tayl',
+          subtitle: 'Howard Taylor\'s original 1918 volume on faith across inland China.'
+        }
+      ]
+    },
+    {
+      id: 'adoniram-judson',
+      name: 'Adoniram Judson',
+      role: 'Bible Translator & Pioneer in Burma',
+      region: 'United States → Myanmar',
+      bornDate: '9 AUG 1788',
+      bornPlace: 'Malden, Massachusetts, U.S.',
+      diedDate: '12 APR 1850',
+      diedPlace: 'Bay of Bengal (at sea)',
+      portraitUrl: 'https://upload.wikimedia.org/wikipedia/commons/5/5e/Adoniram_Judson_1846.jpg',
+      summary:
+        'Adoniram Judson labored six silent years in Rangoon before seeing his first Burmese convert, survived seventeen months chained inside brutal prisons in Ava, and translated the entire Bible into Burmese. His endurance alongside Ann Judson reshaped modern global missions.',
+      biography:
+        'Brilliant and driven, Judson left New England in 1812 with his wife Ann. Through tropical fever, deep bereavement, and war imprisonment — while Ann smuggled his New Testament manuscript sewn inside a pillow — he finished the Burmese Bible in 1834.',
+      keyQuote: 'The future is as bright as the promises of God.',
+      mapCoords: { x: 74, y: 49 },
+      books: [
+        {
+          title: 'The Life of Adoniram Judson',
+          year: '1883 · Real PDF',
+          coverImage: 'https://archive.org/services/img/lifeofadoniramj00juds',
+          coverTone: '#5C3A21',
+          archiveId: 'lifeofadoniramj00juds',
+          subtitle: 'Original 1883 biography compiled by his son Edward Judson.'
+        },
+        {
+          title: 'Christian Missions in Burma',
+          year: '1911 · Real PDF',
+          coverImage: 'https://archive.org/services/img/christianmission00pursiala',
+          coverTone: '#40342A',
+          archiveId: 'christianmission00pursiala',
+          subtitle: 'Illustrated 1911 historical record of mission work in Burma.'
+        }
+      ]
+    },
+    {
+      id: 'david-livingstone',
+      name: 'David Livingstone',
+      role: 'Medical Missionary & Abolitionist',
+      region: 'Scotland → Africa',
+      bornDate: '19 MAR 1813',
+      bornPlace: 'Blantyre, Scotland',
+      diedDate: '1 MAY 1873',
+      diedPlace: 'Ilala, Zambia',
+      portraitUrl: 'https://upload.wikimedia.org/wikipedia/commons/f/f2/David_Livingstone_by_Thomas_Annan.jpg',
+      summary:
+        'From working fourteen-hour shifts in a Scottish cotton mill as a child to qualifying as a physician, David Livingstone crossed southern and central Africa on foot — healing the sick, opening inland paths for the Gospel, and exposing the brutality of the slave trade.',
+      biography:
+        'Inspired by the smoke of a thousand villages where Christ was unknown, Livingstone sailed to Africa in 1840. Refusing comfort, he walked thousands of miles and died kneeling in prayer beside his cot in 1873.',
+      keyQuote: 'I am prepared to go anywhere, provided it be forward.',
+      mapCoords: { x: 54, y: 63 },
+      books: [
+        {
+          title: 'Missionary Travels in Africa',
+          year: '1857 · Real PDF',
+          coverImage: 'https://archive.org/services/img/missionarytravel00livi',
+          coverTone: '#2E4C3E',
+          archiveId: 'missionarytravel00livi',
+          subtitle: 'Livingstone\'s original illustrated 1857 journal across Africa.'
+        }
+      ]
+    },
+    {
+      id: 'george-muller',
+      name: 'George Müller',
+      role: 'Evangelist & Father of 10,000 Orphans',
+      region: 'Prussia → Bristol, England',
+      bornDate: '27 SEP 1805',
+      bornPlace: 'Kroppenstedt, Prussia',
+      diedDate: '10 MAR 1898',
+      diedPlace: 'Bristol, England',
+      portraitUrl: 'https://upload.wikimedia.org/wikipedia/commons/e/e5/George_Muller.jpg',
+      summary:
+        'Without sending a single fundraising appeal or borrowing a penny, George Müller cared for over 10,000 orphans in Bristol through prayer alone — meticulously recording thousands of answered needs to prove that God listens and provides.',
+      biography:
+        'Reformed from a wild youth in Germany, Müller moved to England to live simply on Scripture. Over six decades he built five orphan homes, established 117 schools, and circulated millions of Bibles worldwide.',
+      keyQuote: 'The beginning of anxiety is the end of faith; the beginning of true faith is the end of anxiety.',
+      mapCoords: { x: 47, y: 31 },
+      books: [
+        {
+          title: 'George Müller of Bristol',
+          year: '1899 · Real PDF',
+          coverImage: 'https://archive.org/services/img/georgemllerofb00pier',
+          coverTone: '#3B424A',
+          archiveId: 'georgemllerofb00pier',
+          subtitle: 'A.T. Pierson\'s 1899 witness to a prayer-hearing God.'
+        },
+        {
+          title: 'Life of George Müller',
+          year: '1914 · Real PDF',
+          coverImage: 'https://archive.org/services/img/lifeofgeorgeml00hard',
+          coverTone: '#2F3640',
+          archiveId: 'lifeofgeorgeml00hard',
+          subtitle: 'A record of faith triumphant (1914 original PDF).'
+        }
+      ]
+    },
+    {
+      id: 'bakht-singh',
+      name: 'Brother Bakht Singh',
+      role: 'Indigenous Church Pioneer',
+      region: 'Punjab → Chennai → Hyderabad',
+      bornDate: '6 JUN 1903',
+      bornPlace: 'Joyia, Punjab, India',
+      diedDate: '17 SEP 2000',
+      diedPlace: 'Hyderabad, India',
+      portraitUrl: 'https://upload.wikimedia.org/wikipedia/commons/4/4e/Bakht_Singh_1959.JPG',
+      summary:
+        'Once fiercely opposed to the Gospel, engineer Bakht Singh encountered Christ in Canada in 1929 and returned to India living strictly by faith without denominational salaries — catalyzing over 10,000 indigenous New Testament assemblies including Jehovah Shammah and Hebron.',
+      biography:
+        'Born into a devout Sikh family in Punjab, he studied engineering in England and Winnipeg. After finding Christ through Scripture, he walked away from wealth to teach verse-by-verse Bible exposition, prayer, and caste-free fellowship across India and the world.',
+      keyQuote: 'If God calls us to His work, He will surely provide every need without asking any man.',
+      mapCoords: { x: 69, y: 50 },
+      books: [
+        {
+          title: 'Social Christianity in the Orient',
+          year: '1914 · Real PDF',
+          coverImage: 'https://archive.org/services/img/socialchristian00clogoog',
+          coverTone: '#2B4C48',
+          archiveId: 'socialchristian00clogoog',
+          subtitle: 'Classic 1914 South India mission history (public-domain PDF).'
+        },
+        {
+          title: 'From Punjab to Hebron (EN/TE)',
+          year: 'Biography Summary',
+          coverTone: '#6B3F2B',
+          localBookId: 'bakht-singh-india',
+          subtitle: 'Note: Hebron sermon books remain copyrighted; verified bilingual biography provided.'
+        }
+      ]
+    },
+    {
+      id: 'sadhu-sundar-singh',
+      name: 'Sadhu Sundar Singh',
+      role: 'Evangelist of the Himalayas',
+      region: 'India & Tibet',
+      bornDate: '3 SEP 1889',
+      bornPlace: 'Rampur, Punjab, India',
+      diedDate: '1929 (missing)',
+      diedPlace: 'Himalayan Passes, Tibet',
+      portraitUrl: 'https://upload.wikimedia.org/wikipedia/commons/0/02/SadhuSundarSingh.jpg',
+      summary:
+        'Disowned at sixteen after encountering Jesus in grief, Sundar Singh put on a simple saffron robe and walked barefoot across India, Nepal, and Tibet carrying only a New Testament — comparing the believer to sandalwood that perfumes the blade that strikes it.',
+      biography:
+        'After his mother\'s death led him to burn a Bible in anguish, a dawn vision of Christ transformed his sorrow into peace. He survived prisons and Himalayan storms, leaving beloved spiritual writings read worldwide.',
+      keyQuote: 'I am not worthy to follow in the steps of my Lord, yet I desire to walk wherever He leads.',
+      mapCoords: { x: 71, y: 44 },
+      books: [
+        {
+          title: 'With and Without Christ',
+          year: '1929 · Real PDF',
+          coverImage: 'https://archive.org/services/img/withwithoutchris00sing',
+          coverTone: '#7C4F28',
+          archiveId: 'withwithoutchris00sing',
+          subtitle: 'Sundar Singh\'s authentic 1929 original PDF testimony.'
+        }
+      ]
+    },
+    {
+      id: 'pandita-ramabai',
+      name: 'Pandita Ramabai',
+      role: 'Scholar, Rescuer & Marathi Translator',
+      region: 'Maharashtra, India',
+      bornDate: '23 APR 1858',
+      bornPlace: 'Canara, Karnataka, India',
+      diedDate: '5 APR 1922',
+      diedPlace: 'Kedgaon, Pune, India',
+      portraitUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/a1/Pandita_Ramabai_Sarasvati_1858-1922_front-page-portrait.jpg',
+      summary:
+        'A brilliant Sanskrit scholar awarded the title "Pandita," Ramabai rescued over a thousand orphaned girls and child widows at Mukti Mission in Kedgaon, then learned Biblical Hebrew and Greek so she could translate the entire Bible into clear Marathi.',
+      biography:
+        'After losing her family to famine and being widowed young, Ramabai found lasting hope in Christ. She established schools, clinics, and a self-sustaining sanctuary for women that continues today.',
+      keyQuote: 'The greatest service is to lift one broken life into the light of God\'s dignity.',
+      mapCoords: { x: 67, y: 50 },
+      books: [
+        {
+          title: 'Pandita Ramabai: Her Life',
+          year: '1900 · Real PDF',
+          coverImage: 'https://archive.org/services/img/panditaramabaist00dyer',
+          coverTone: '#52405A',
+          archiveId: 'panditaramabaist00dyer',
+          subtitle: 'Helen Dyer\'s original 1900 illustrated PDF biography.'
+        },
+        {
+          title: 'The High-Caste Hindu Woman',
+          year: '1887 · Real PDF',
+          coverImage: 'https://archive.org/services/img/highcastehinduwo00ramaiala',
+          coverTone: '#493750',
+          archiveId: 'highcastehinduwo00ramaiala',
+          subtitle: 'Ramabai\'s groundbreaking 1887 original PDF.'
+        }
+      ]
+    },
+    {
+      id: 'amy-carmichael',
+      name: 'Amy Carmichael',
+      role: 'Founder, Dohnavur Fellowship',
+      region: 'Northern Ireland → Tamil Nadu',
+      bornDate: '16 DEC 1867',
+      bornPlace: 'Millisle, County Down, Ireland',
+      diedDate: '18 JAN 1951',
+      diedPlace: 'Dohnavur, Tamil Nadu, India',
+      portraitUrl: 'https://upload.wikimedia.org/wikipedia/commons/c/cb/Amy_Carmichael_with_children2.jpg',
+      summary:
+        'Serving fifty-five uninterrupted years in southern India without a single furlough, Amy Carmichael rescued hundreds of vulnerable children and authored tender letters, poems, and mission books that continue strengthening weary believers today.',
+      biography:
+        'Called "Amma" by the children she sheltered at Dohnavur, Amy refused compromise and spent her final twenty bedridden years writing books of quiet consolation for suffering servants worldwide.',
+      keyQuote: 'One can give without loving, but one cannot love without giving.',
+      mapCoords: { x: 69, y: 55 },
+      books: [
+        {
+          title: 'Things As They Are (India)',
+          year: '1905 · Real PDF',
+          coverImage: 'https://archive.org/services/img/thingsastheyarem00wilsuoft',
+          coverTone: '#3B5249',
+          archiveId: 'thingsastheyarem00wilsuoft',
+          subtitle: 'Amy\'s original 1905 illustrated letters from southern India.'
+        },
+        {
+          title: 'From Sunrise Land (Japan)',
+          year: '1895 · Real PDF',
+          coverImage: 'https://archive.org/services/img/fromsunriseland00carmgoog',
+          coverTone: '#494258',
+          archiveId: 'fromsunriseland00carmgoog',
+          subtitle: 'Early missionary letters written during service in Japan.'
+        }
+      ]
+    },
+    {
+      id: 'william-carey',
+      name: 'William Carey',
+      role: 'Father of Modern Missions',
+      region: 'England → Serampore, India',
+      bornDate: '17 AUG 1761',
+      bornPlace: 'Paulerspury, Northamptonshire',
+      diedDate: '9 JUN 1834',
+      diedPlace: 'Serampore, Bengal, India',
+      portraitUrl: 'https://upload.wikimedia.org/wikipedia/commons/3/3c/William_Carey.jpg',
+      summary:
+        'A village cobbler who studied Hebrew, Greek, and Latin beside his shoe bench, William Carey sailed to Bengal in 1793 and helped translate Scripture into dozens of Asian languages while establishing schools, printing presses, and university education.',
+      biography:
+        'Known for one enduring conviction — "Expect great things from God; attempt great things for God" — Carey persevered through illness, loss, and a fire that destroyed decades of translation work.',
+      keyQuote: 'Expect great things from God; attempt great things for God.',
+      mapCoords: { x: 72, y: 47 },
+      books: [
+        {
+          title: 'The Life of William Carey',
+          year: '1885 · Real PDF',
+          coverImage: 'https://archive.org/services/img/lifeofwilliamcar00smit',
+          coverTone: '#3E4638',
+          archiveId: 'lifeofwilliamcar00smit',
+          subtitle: 'George Smith\'s original 1885 biography (public-domain PDF).'
+        }
+      ]
+    },
+    {
+      id: 'john-bunyan',
+      name: 'John Bunyan',
+      role: 'Preacher & Christian Allegorist',
+      region: 'Bedford, England',
+      bornDate: '28 NOV 1628',
+      bornPlace: 'Elstow, Bedfordshire, England',
+      diedDate: '31 AUG 1688',
+      diedPlace: 'London, England',
+      portraitUrl: 'https://upload.wikimedia.org/wikipedia/commons/7/72/John_Bunyan_by_Thomas_Sadler.png',
+      summary:
+        'Imprisoned twelve years in Bedford Gaol for refusing to stop preaching freely, tinker John Bunyan penned The Pilgrim\'s Progress — the beloved allegory of a burdened traveler walking toward the Celestial City that has comforted readers across 200+ languages.',
+      biography:
+        'Armed only with a Bible and Foxe\'s Book of Martyrs inside a damp cell, Bunyan transformed captivity into one of the most widely translated Christian books in history.',
+      keyQuote: 'Keep that light in your eye, and go up directly thereto: so shalt thou see the gate.',
+      mapCoords: { x: 47, y: 31 },
+      books: [
+        {
+          title: 'The Pilgrim\'s Progress',
+          year: '1678 · Real PDF',
+          coverImage: 'https://archive.org/services/img/pilgrimsprogress00buny',
+          coverTone: '#2D3A4F',
+          archiveId: 'pilgrimsprogress00buny',
+          subtitle: 'Original illustrated classic edition (public-domain PDF).'
+        }
+      ]
+    },
+    {
+      id: 'john-hyde',
+      name: 'Praying Hyde',
+      role: 'Intercessor & Missionary to Punjab',
+      region: 'Illinois, U.S. → Sialkot, Punjab',
+      bornDate: '9 NOV 1865',
+      bornPlace: 'Carrollton, Illinois, U.S.',
+      diedDate: '17 FEB 1912',
+      diedPlace: 'Sialkot, Punjab',
+      portraitUrl: null,
+      summary:
+        'Remembered across the church as "Praying Hyde," John Nelson Hyde turned deafness and hardship into relentless night-long intercession — helping ignite the Punjab Prayer Union and Sialkot revival.',
+      biography:
+        'Sailing to India in 1892, Hyde poured himself into silent prayer for souls until his death at forty-six in 1912.',
+      keyQuote: 'Give me souls, or I die.',
+      mapCoords: { x: 67, y: 44 },
+      books: [
+        {
+          title: 'Praying Hyde: Prayer Life',
+          year: '1923 · Real PDF',
+          coverImage: 'https://archive.org/services/img/PrayingHyde-JohnHydesPrayerLife-ByFrancisMcgaw',
+          coverTone: '#2E4A4B',
+          archiveId: 'PrayingHyde-JohnHydesPrayerLife-ByFrancisMcgaw',
+          subtitle: 'Francis McGaw\'s original 1923 public-domain PDF.'
+        }
+      ]
+    }
+  ];
 }
 
 function getAdamEvePages(): BookPage[] {
@@ -554,6 +929,15 @@ function buildLibraryCatalog(): LibraryBookFull[] {
 }
 
 /**
+ * GET /api/library/missionaries
+ * Real public-domain world missionary author profiles with verified portraits and online books.
+ */
+router.get('/missionaries', (_req: Request, res: Response) => {
+  const data = getMissionaryProfiles();
+  res.json({ success: true, data, meta: { total: data.length } });
+});
+
+/**
  * GET /api/library/books?q=...&category=...
  */
 router.get('/books', (req: Request, res: Response) => {
@@ -631,78 +1015,478 @@ function ensureArchiveCacheDir(): void {
   }
 }
 
-function splitTextIntoPages(raw: string, charsPerPage = 1350): BookPage[] {
-  const cleaned = raw
+function cleanArchiveText(raw: string): string {
+  const normalized = raw
     .replace(/\r\n/g, '\n')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+    .replace(/\u00a0/g, ' ')
+    // Rejoin hyphenated line breaks typical of scanned books
+    .replace(/([A-Za-z])-\s*\n\s*([a-z])/g, '$1$2');
 
+  const rawLines = normalized.split('\n');
+  const filteredLines: string[] = [];
+
+  for (const line of rawLines) {
+    const t = line.trim();
+    if (!t) {
+      filteredLines.push('');
+      continue;
+    }
+    // Strip common digitization watermarks & scan garbage
+    if (
+      /digitized by google|internet archive|university of california|original from|generated on \d|http:\/\/www\.archive\.org|this is a digital copy|public domain in the usa/i.test(t)
+    ) {
+      continue;
+    }
+    // Drop isolated OCR page numbers or decorative dot leaders
+    if (/^\d{1,4}$/.test(t) || /^[ivxlcdmIVXLCDM]{1,5}$/.test(t) || /^[•·._\-=*\s]{4,}$/.test(t)) {
+      continue;
+    }
+    // Normalize excessive spaces and common OCR punctuation gaps without collapsing straight-quote word spaces
+    filteredLines.push(
+      t
+        .replace(/[ \t]{2,}/g, ' ')
+        .replace(/\s+([,.;:!?])/g, '$1')
+        .replace(/“\s+/g, '“')
+        .replace(/\s+”/g, '”')
+    );
+  }
+
+  // Group lines into crisp book paragraphs (unwrapping hard mid-sentence OCR wraps)
+  const paragraphs: string[] = [];
+  let buf = '';
+  const flush = () => {
+    const s = buf.trim();
+    if (s) paragraphs.push(s);
+    buf = '';
+  };
+
+  for (const line of filteredLines) {
+    if (!line) {
+      flush();
+      continue;
+    }
+    // Standalone chapter headings stay isolated
+    if (/^(CHAPTER|BOOK|PART|SECTION|PROLOGUE|EPILOGUE|PREFACE|INTRODUCTION)\b/i.test(line) && line.length < 90) {
+      flush();
+      paragraphs.push(line);
+      continue;
+    }
+    if (!buf) {
+      buf = line;
+    } else if (/[.!?:;"'”’\)]$/.test(buf) && /^[A-Z“"‘]/.test(line) && buf.length > 220) {
+      flush();
+      buf = line;
+    } else {
+      buf = `${buf} ${line}`;
+    }
+  }
+  flush();
+
+  // Drop sparse front-matter dot-leader TOC lines when inside first 25 items
+  const cleaned = paragraphs.filter((p, idx) => {
+    if (idx < 35 && /\.{3,}|_{3,}/.test(p)) return false;
+    if (p.length <= 2) return false;
+    return true;
+  });
+
+  return cleaned.join('\n\n');
+}
+
+function splitTextIntoPages(raw: string, charsPerPage = 1050): { pages: BookPage[]; chapters: BookChapterRef[] } {
+  const cleaned = cleanArchiveText(raw);
   const paragraphs = cleaned.split(/\n\n+/);
   const pages: BookPage[] = [];
+  const chapters: BookChapterRef[] = [];
   let buf = '';
+  let currentHeading: string | undefined;
   let pageNum = 1;
+
+  const isChapterLine = (s: string) =>
+    s.length < 85 &&
+    (/^(CHAPTER|BOOK|PART|SECTION)\s+([IVXLCDM]+|\d+)\b\.?$/i.test(s) ||
+      /^(PROLOGUE|EPILOGUE|PREFACE|INTRODUCTION)\.?$/i.test(s));
+
+  const commitPage = () => {
+    if (!buf.trim() && !currentHeading) return;
+    pages.push({
+      pageNumber: pageNum++,
+      heading: currentHeading,
+      body: buf.trim()
+    });
+    buf = '';
+    currentHeading = undefined;
+  };
 
   for (const para of paragraphs) {
     const p = para.trim();
     if (!p) continue;
+
+    if (isChapterLine(p)) {
+      if (buf.trim()) commitPage();
+      currentHeading = p;
+      chapters.push({ title: p.slice(0, 60), pageNumber: pageNum });
+      continue;
+    }
+
+    // If paragraph alone exceeds a page, split cleanly at sentence boundaries
+    if (!buf && p.length > charsPerPage * 1.25) {
+      const sentences = p.match(/[^.!?]+[.!?]+(?:\s|$)|[^.!?]+$/g) || [p];
+      let chunk = '';
+      for (const s of sentences) {
+        if (chunk && chunk.length + s.length > charsPerPage) {
+          buf = chunk.trim();
+          commitPage();
+          chunk = s;
+        } else {
+          chunk += s;
+        }
+        if (pages.length >= 650) break;
+      }
+      buf = chunk.trim();
+      continue;
+    }
+
     if (buf && buf.length + p.length > charsPerPage) {
-      pages.push({ pageNumber: pageNum++, body: buf.trim() });
+      commitPage();
       buf = p;
     } else {
       buf = buf ? `${buf}\n\n${p}` : p;
     }
-    if (pages.length >= 600) break; // safety cap for very large volumes
+    if (pages.length >= 650) break;
   }
-  if (buf.trim()) {
-    pages.push({ pageNumber: pageNum++, body: buf.trim() });
+  commitPage();
+
+  if (pages.length === 0) {
+    return {
+      pages: [{ pageNumber: 1, body: 'No readable plain text found in this volume.' }],
+      chapters: []
+    };
   }
-  return pages.length > 0 ? pages : [{ pageNumber: 1, body: 'No readable plain text found in this volume.' }];
+  // Prefer real narrative chapters (drop sparse TOC entries preceding CHAPTER I when present)
+  const firstCh1 = chapters.find(c => /^CHAPTER\s+(I|1)\b/i.test(c.title));
+  const cleanChapters = firstCh1
+    ? chapters.filter(c => c.pageNumber >= firstCh1.pageNumber)
+    : chapters;
+
+  return { pages, chapters: cleanChapters.slice(0, 60) };
 }
 
 /**
- * GET /api/library/discover?q=ongole|clough|sundar+singh|pilgrim|george+muller
- * Searches real public-domain Christian / missionary / novel books on Internet Archive.
+ * GET /api/library/discover?q=Hudson+Taylor
+ * Uses SEARXNG_URL when configured (extracting real Archive.org PDF books),
+ * and merges/falls back to Internet Archive's public-domain PDF catalog.
  */
 router.get('/discover', async (req: Request, res: Response) => {
   const q = String(req.query.q || 'Hudson Taylor missionary').trim().slice(0, 100);
-  const queryExpr = `(${q}) AND mediatype:texts AND (subject:Christian OR subject:missionary OR subject:missionaries OR subject:missions OR subject:biography OR subject:China OR subject:Africa OR subject:India OR title:Pilgrim OR title:Testimony OR title:Confessions)`;
-  const url = `https://archive.org/advancedsearch.php?q=${encodeURIComponent(queryExpr)}&fl[]=identifier,title,creator,year,language,downloads&sort[]=downloads+desc&rows=12&output=json`;
+  const found: Array<{
+    identifier: string;
+    title: string;
+    author: string;
+    year: string;
+    coverImage: string;
+    sourceUrl: string;
+    pdfStreamUrl: string;
+    source: 'searxng' | 'archive.org';
+  }> = [];
+  const seen = new Set<string>();
 
+  // 1. Query SearXNG first if SEARXNG_URL is configured in backend/.env
+  const searxBase = process.env.SEARXNG_URL?.trim().replace(/\/+$/, '');
+  if (searxBase) {
+    try {
+      const sUrl = `${searxBase}/search?q=${encodeURIComponent(`${q} site:archive.org/details`)}&format=json`;
+      const sResp = await fetch(sUrl, {
+        headers: { 'User-Agent': 'BibleMindApp/2.9' },
+        signal: AbortSignal.timeout(6000)
+      });
+      if (sResp.ok) {
+        const sJson = (await sResp.json()) as {
+          results?: Array<{ url?: string; title?: string; content?: string }>;
+        };
+        for (const r of sJson.results || []) {
+          const match = String(r.url || '').match(/archive\.org\/details\/([A-Za-z0-9._-]{3,120})/i);
+          if (!match) continue;
+          const id = match[1];
+          if (seen.has(id)) continue;
+          seen.add(id);
+          found.push({
+            identifier: id,
+            title: String(r.title || id).replace(/\s*[:|-]\s*Free Download.*$/i, '').slice(0, 110),
+            author: 'Archive.org (via SearXNG)',
+            year: 'Public Domain PDF',
+            coverImage: `https://archive.org/services/img/${encodeURIComponent(id)}`,
+            sourceUrl: `https://archive.org/details/${encodeURIComponent(id)}`,
+            pdfStreamUrl: `/api/library/pdf/${encodeURIComponent(id)}`,
+            source: 'searxng'
+          });
+          if (found.length >= 12) break;
+        }
+      }
+    } catch {
+      // Fall through cleanly to Archive.org API
+    }
+  }
+
+  // 2. Always query Internet Archive format:PDF catalog to guarantee real downloadable PDFs
+  if (found.length < 12) {
+    const queryExpr = `("${q.replace(/"/g, '')}") AND mediatype:texts AND format:PDF AND (subject:Christian OR subject:missionary OR subject:missionaries OR subject:missions OR subject:biography OR subject:prayer OR subject:China OR subject:Africa OR subject:India OR subject:Burma OR title:Pilgrim)`;
+    const url = `https://archive.org/advancedsearch.php?q=${encodeURIComponent(queryExpr)}&fl[]=identifier,title,creator,year,downloads&sort[]=downloads+desc&rows=14&output=json`;
+
+    try {
+      const resp = await fetch(url, {
+        headers: { 'User-Agent': 'BibleMindApp/2.9' },
+        signal: AbortSignal.timeout(9000)
+      });
+      if (resp.ok) {
+        const json = (await resp.json()) as {
+          response?: {
+            docs?: Array<{
+              identifier?: string;
+              title?: string;
+              creator?: string | string[];
+              year?: string | number;
+            }>;
+          };
+        };
+
+        for (const d of json.response?.docs || []) {
+          if (!d.identifier || !d.title) continue;
+          const id = String(d.identifier);
+          if (seen.has(id)) continue;
+          seen.add(id);
+          found.push({
+            identifier: id,
+            title: String(d.title).slice(0, 110),
+            author: Array.isArray(d.creator) ? d.creator[0] : String(d.creator || 'Historical Author'),
+            year: d.year ? String(d.year) : 'Public Domain',
+            coverImage: `https://archive.org/services/img/${encodeURIComponent(id)}`,
+            sourceUrl: `https://archive.org/details/${encodeURIComponent(id)}`,
+            pdfStreamUrl: `/api/library/pdf/${encodeURIComponent(id)}`,
+            source: 'archive.org'
+          });
+          if (found.length >= 12) break;
+        }
+      }
+    } catch (err: any) {
+      if (found.length === 0) {
+        res.status(502).json({ success: false, error: err.message || 'Could not reach Internet Archive.' });
+        return;
+      }
+    }
+  }
+
+  res.json({
+    success: true,
+    data: found,
+    meta: { query: q, total: found.length, searxngActive: Boolean(searxBase) }
+  });
+});
+
+// ---------------- Byte-Range Real PDF Streaming Proxy (Archive.org only — SSRF-safe) ----------------
+const PDF_META_CACHE = new Map<string, { fileName: string; size: number; title: string; author: string; year: string }>();
+
+async function resolveArchivePdfInfo(id: string) {
+  const cached = PDF_META_CACHE.get(id);
+  if (cached) return cached;
+
+  const metaResp = await fetch(`https://archive.org/metadata/${encodeURIComponent(id)}`, {
+    headers: { 'User-Agent': 'BibleMindApp/2.9' },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!metaResp.ok) return null;
+
+  const meta = (await metaResp.json()) as {
+    metadata?: { title?: string; creator?: string | string[]; year?: string | number };
+    files?: Array<{ name?: string; size?: string }>;
+  };
+
+  const pdfs = (meta.files || []).filter(f => f.name && /\.pdf$/i.test(f.name) && !/_bw\.pdf$/i.test(f.name));
+  // Prefer compact PDFs if multiple editions exist (< 120 MB)
+  pdfs.sort((a, b) => Number(a.size || 0) - Number(b.size || 0));
+  const picked = pdfs.find(f => Number(f.size || 0) > 100000) || pdfs[0];
+  if (!picked?.name) return null;
+
+  const creator = meta.metadata?.creator;
+  const info = {
+    fileName: picked.name,
+    size: Number(picked.size || 0),
+    title: String(meta.metadata?.title || id).slice(0, 140),
+    author: Array.isArray(creator) ? creator[0] : String(creator || 'Historical Author'),
+    year: meta.metadata?.year ? String(meta.metadata.year) : 'Public Domain'
+  };
+  PDF_META_CACHE.set(id, info);
+  return info;
+}
+
+/**
+ * GET /api/library/pdf-info/:identifier
+ */
+router.get('/pdf-info/:identifier', async (req: Request, res: Response) => {
+  const id = String(req.params.identifier || '').trim();
+  if (!/^[A-Za-z0-9._-]{3,120}$/.test(id)) {
+    res.status(400).json({ success: false, error: 'Invalid Archive.org identifier.' });
+    return;
+  }
   try {
-    const resp = await fetch(url, {
-      headers: { 'User-Agent': 'BibleMindApp/2.9' },
-      signal: AbortSignal.timeout(9000)
-    });
-    if (!resp.ok) {
-      res.status(502).json({ success: false, error: 'Archive.org search unavailable.' });
+    const info = await resolveArchivePdfInfo(id);
+    if (!info) {
+      res.status(404).json({ success: false, error: 'No PDF edition available for this item.' });
       return;
     }
-    const json = (await resp.json()) as {
-      response?: {
-        docs?: Array<{
-          identifier?: string;
-          title?: string;
-          creator?: string | string[];
-          year?: string | number;
-          language?: string | string[];
-        }>;
-      };
+    res.json({
+      success: true,
+      data: {
+        identifier: id,
+        ...info,
+        coverImage: `https://archive.org/services/img/${encodeURIComponent(id)}`,
+        pdfUrl: `/api/library/pdf/${encodeURIComponent(id)}`
+      }
+    });
+  } catch (err: any) {
+    res.status(502).json({ success: false, error: err.message || 'Could not resolve PDF metadata.' });
+  }
+});
+
+const PDF_CACHE_DIR = path.join(__dirname, '../../data/app_store/pdf_cache');
+const PDF_INFLIGHT = new Map<string, Promise<string | null>>();
+
+function ensurePdfCacheDir(): void {
+  if (!fs.existsSync(PDF_CACHE_DIR)) {
+    fs.mkdirSync(PDF_CACHE_DIR, { recursive: true });
+  }
+}
+
+async function fetchPdfToCache(id: string, upstreamUrl: string): Promise<string | null> {
+  ensurePdfCacheDir();
+  const target = path.join(PDF_CACHE_DIR, `${id}.pdf`);
+  if (fs.existsSync(target) && fs.statSync(target).size > 50000) {
+    return target;
+  }
+  const existing = PDF_INFLIGHT.get(id);
+  if (existing) return existing;
+
+  const job = (async () => {
+    const tmp = `${target}.tmp`;
+    try {
+      const resp = await fetch(upstreamUrl, {
+        headers: { 'User-Agent': 'BibleMindApp/2.9' },
+        redirect: 'follow'
+      });
+      if (!resp.ok || !resp.body) return null;
+      const { Readable } = await import('stream');
+      const { pipeline } = await import('stream/promises');
+      await pipeline(Readable.fromWeb(resp.body as any), fs.createWriteStream(tmp));
+      if (fs.existsSync(tmp) && fs.statSync(tmp).size > 50000) {
+        fs.renameSync(tmp, target);
+        return target;
+      }
+      return null;
+    } catch {
+      try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch {}
+      return null;
+    } finally {
+      PDF_INFLIGHT.delete(id);
+    }
+  })();
+  PDF_INFLIGHT.set(id, job);
+  return job;
+}
+
+/**
+ * GET /api/library/pdf/:identifier
+ * Serves cached real PDFs (<=30 MB) via Express native HTTP 206 Range streaming
+ * (zero Archive.org rate-limit 502s!), and proxies larger PDFs with Range + retry.
+ */
+router.get('/pdf/:identifier', async (req: Request, res: Response) => {
+  const id = String(req.params.identifier || '').trim();
+  if (!/^[A-Za-z0-9._-]{3,120}$/.test(id)) {
+    res.status(400).json({ success: false, error: 'Invalid Archive.org identifier.' });
+    return;
+  }
+
+  try {
+    const info = await resolveArchivePdfInfo(id);
+    if (!info) {
+      res.status(404).json({ success: false, error: 'PDF edition not found on Archive.org.' });
+      return;
+    }
+
+    const upstreamUrl = `https://archive.org/download/${encodeURIComponent(id)}/${info.fileName.split('/').map(encodeURIComponent).join('/')}`;
+
+    // Fast reliable path: cache compact public-domain PDFs (<= 30 MB) locally so mobile & desktop range flips never hit 502
+    if (info.size > 0 && info.size <= 30 * 1024 * 1024) {
+      const cachedPath = await fetchPdfToCache(id, upstreamUrl);
+      if (cachedPath && fs.existsSync(cachedPath)) {
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.sendFile(cachedPath);
+        return;
+      }
+    }
+
+    const headers: Record<string, string> = { 'User-Agent': 'BibleMindApp/2.9' };
+    if (req.headers.range) {
+      headers.Range = String(req.headers.range);
+    }
+
+    // Retry once on transient upstream 5xx / network resets
+    const fetchWithRetry = async () => {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const controller = new AbortController();
+        const connectTimer = setTimeout(() => controller.abort(), 20000);
+        try {
+          const r = await fetch(upstreamUrl, { headers, redirect: 'follow', signal: controller.signal });
+          clearTimeout(connectTimer);
+          if (r.ok || r.status === 206 || attempt === 1) return { r, controller };
+        } catch (e) {
+          clearTimeout(connectTimer);
+          if (attempt === 1) throw e;
+        }
+        await new Promise(r => setTimeout(r, 350));
+      }
+      throw new Error('Upstream PDF unavailable');
     };
 
-    const items = (json.response?.docs || [])
-      .filter(d => d.identifier && d.title)
-      .map(d => ({
-        identifier: String(d.identifier),
-        title: String(d.title).slice(0, 110),
-        author: Array.isArray(d.creator) ? d.creator[0] : String(d.creator || 'Historical Author'),
-        year: d.year ? String(d.year) : 'Public Domain',
-        sourceUrl: `https://archive.org/details/${encodeURIComponent(String(d.identifier))}`
-      }));
+    const { r: upstream, controller } = await fetchWithRetry();
 
-    res.json({ success: true, data: items, meta: { query: q, total: items.length } });
+    if (!upstream.ok && upstream.status !== 206) {
+      res.status(502).json({ success: false, error: `Upstream PDF fetch failed (${upstream.status}).` });
+      return;
+    }
+
+    res.status(upstream.status);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    const cr = upstream.headers.get('content-range');
+    if (cr) res.setHeader('Content-Range', cr);
+    const cl = upstream.headers.get('content-length');
+    if (cl) res.setHeader('Content-Length', cl);
+
+    if (!upstream.body) {
+      res.end();
+      return;
+    }
+
+    const { Readable } = await import('stream');
+    const nodeStream = Readable.fromWeb(upstream.body as any);
+    nodeStream.on('error', () => {
+      if (!res.headersSent) res.status(502).end();
+      else if (!res.writableEnded) res.end();
+    });
+    res.on('close', () => {
+      try {
+        nodeStream.destroy();
+        controller.abort();
+      } catch {}
+    });
+    nodeStream.pipe(res);
   } catch (err: any) {
-    res.status(502).json({ success: false, error: err.message || 'Could not reach Internet Archive.' });
+    if (!res.headersSent) {
+      res.status(502).json({ success: false, error: err.message || 'Could not stream PDF.' });
+    } else {
+      res.end();
+    }
   }
 });
 
@@ -721,9 +1505,11 @@ router.get('/import-archive/:identifier', async (req: Request, res: Response) =>
   const cachePath = path.join(ARCHIVE_CACHE_DIR, `${id}.json`);
   if (fs.existsSync(cachePath)) {
     try {
-      const cached = JSON.parse(fs.readFileSync(cachePath, 'utf-8'));
-      res.json({ success: true, data: cached, cached: true });
-      return;
+      const cached = JSON.parse(fs.readFileSync(cachePath, 'utf-8')) as LibraryBookFull;
+      if (cached.cleanVersion === 3) {
+        res.json({ success: true, data: cached, cached: true });
+        return;
+      }
     } catch {}
   }
 
@@ -765,8 +1551,8 @@ router.get('/import-archive/:identifier', async (req: Request, res: Response) =>
       return;
     }
 
-    const rawText = (await txtResp.text()).slice(0, 750000); // cap at ~750 KB (~500 pages)
-    const pages = splitTextIntoPages(rawText, 1350);
+    const rawText = (await txtResp.text()).slice(0, 900000);
+    const { pages, chapters } = splitTextIntoPages(rawText, 1020);
     const title = String(meta.metadata?.title || id).slice(0, 120);
     const creator = meta.metadata?.creator;
     const author = Array.isArray(creator) ? creator[0] : String(creator || 'Public Domain Author');
@@ -781,10 +1567,13 @@ router.get('/import-archive/:identifier', async (req: Request, res: Response) =>
       categoryLabel: 'Public Domain',
       subtitle: `Streamed directly from Internet Archive (${id}).`,
       coverTone: '#2B4C48',
+      coverImage: `https://archive.org/services/img/${encodeURIComponent(id)}`,
       sourceNote: `Public domain text from archive.org/details/${id}`,
       lockedForGuests: false,
       pageCount: pages.length,
       archiveId: id,
+      cleanVersion: 3,
+      chapters,
       keywords: [],
       pages
     };

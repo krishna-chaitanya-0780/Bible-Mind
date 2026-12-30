@@ -96,7 +96,7 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({
                                     <button
                                         key={item.id}
                                         onClick={() => { onNavigate(item.id); onClose(); }}
-                                        className={`flex items-center gap-3 w-full p-3 rounded-lg mb-1 transition-all
+                                        className={`flex items-center gap-3 w-full  p-3 rounded-lg mb-1 transition-all
                       ${isActive
                                                 ? 'bg-gold-500/20 text-gold-400 border border-gold-500/30'
                                                 : 'text-slate-300 hover:bg-white/5 hover:text-crema-100'

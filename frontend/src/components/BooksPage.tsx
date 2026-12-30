@@ -249,9 +249,9 @@ const BooksPage: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             <Users className="w-8 h-8 text-gold-400" />
                         </div>
                         <div className="flex-1 text-left">
-                            <h3 className="text-xl font-bold text-gold-200 mb-1">📖 Biblical Names & Meanings</h3>
+                            <h3 className="text-xl font-bold text-gold-200 mb-1">📖 Divine Library</h3>
                             <p className="text-sm text-slate-400">
-                                Explore 50+ character names with Hebrew/Greek origins, Telugu meanings, and Scripture references
+                                Explore Biblical Names, Places, and Kids Stories with Telugu meanings & scripture references
                             </p>
                         </div>
                         <div className="text-gold-500/50 group-hover:text-gold-400 transition-colors">

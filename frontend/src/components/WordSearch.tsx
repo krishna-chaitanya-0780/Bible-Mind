@@ -34,10 +34,10 @@ const WordSearch: React.FC<WordSearchProps> = ({ onVerseClick, isOpen, onClose, 
         setSearched(true);
 
         try {
-            // Search both English and Telugu in parallel
+            // Search both English and Telugu in parallel. `0` = no cap, return everything.
             const [englishVerses, teluguResults] = await Promise.all([
-                bibleAPI.searchVerses(searchQuery, 500),
-                bibleAPI.searchTeluguVerses(searchQuery, 500) // Supports Roman transliteration
+                bibleAPI.searchVerses(searchQuery, 0),
+                bibleAPI.searchTeluguVerses(searchQuery, 1000) // Supports Roman transliteration
             ]);
 
             // Convert English API response to SearchResult format
@@ -192,61 +192,18 @@ const WordSearch: React.FC<WordSearchProps> = ({ onVerseClick, isOpen, onClose, 
                                             {/* Results count header */}
                                             <div className="p-4 bg-slate-800/50 border-b border-white/10 sticky top-0 z-10">
                                                 <p className="text-sm text-gold-400">
-                                                    Found <span className="font-semibold">{results.length}</span> verses matching "{searchQuery}"
+                                                    Found <span className="font-semibold">{results.length.toLocaleString()}</span> verses matching "{searchQuery}"
                                                 </p>
-                                                {results.length >= 20 && (
-                                                    <p className="text-xs text-slate-500 mt-1">
-                                                        Showing top 20 results. Use Advanced Search for more.
-                                                    </p>
-                                                )}
                                             </div>
-                                            {results.slice(0, 20).map((result, i) => (
-                                                <motion.div
-                                                    key={i}
-                                                    initial={{ opacity: 0, y: 10 }}
-                                                    animate={{ opacity: 1, y: 0 }}
-                                                    transition={{ delay: i * 0.05 }}
-                                                    onClick={() => {
-                                                        onVerseClick?.(result.book, result.chapter, result.verse);
-                                                        onClose();
-                                                    }}
-                                                    className="p-4 hover:bg-white/5 cursor-pointer transition-colors"
-                                                >
-                                                    {/* Reference */}
-                                                    <div className="flex items-center gap-2 mb-2">
-                                                        <Book size={14} className="text-gold-500" />
-                                                        <span className="text-gold-400 font-medium">
-                                                            {result.book} {result.chapter}:{result.verse}
-                                                        </span>
-                                                    </div>
-
-                                                    {/* English */}
-                                                    <p className="text-crema-100 text-sm mb-2">
-                                                        🇺🇸 {highlightWord(result.englishText, searchQuery)}
-                                                    </p>
-
-                                                    {/* Telugu */}
-                                                    {result.teluguText && (
-                                                        <p className="text-slate-300 text-sm mb-2">
-                                                            🇮🇳 {result.teluguText}
-                                                        </p>
-                                                    )}
-
-                                                    {/* Greek */}
-                                                    {result.greekText && (
-                                                        <p className="text-slate-400 text-sm italic">
-                                                            🇬🇷 {result.greekText}
-                                                        </p>
-                                                    )}
-
-                                                    {/* Hebrew */}
-                                                    {result.hebrewText && (
-                                                        <p className="text-slate-400 text-sm text-right font-hebrew" dir="rtl">
-                                                            🇮🇱 {result.hebrewText}
-                                                        </p>
-                                                    )}
-                                                </motion.div>
-                                            ))}
+                                            <ResultsList
+                                                results={results}
+                                                searchQuery={searchQuery}
+                                                onPick={(result) => {
+                                                    onVerseClick?.(result.book, result.chapter, result.verse);
+                                                    onClose();
+                                                }}
+                                                highlight={highlightWord}
+                                            />
                                         </div>
                                     ) : searched ? (
                                         <div className="py-12 text-center text-slate-400">
@@ -271,3 +228,97 @@ const WordSearch: React.FC<WordSearchProps> = ({ onVerseClick, isOpen, onClose, 
 };
 
 export default WordSearch;
+
+// Paginated results renderer. Starts at 40 and grows 40 at a time (button or scroll).
+// Prevents DOM explosion on huge result sets while still "showing all".
+interface ResultsListProps {
+    results: SearchResult[];
+    searchQuery: string;
+    onPick: (r: SearchResult) => void;
+    highlight: (text: string, q: string) => React.ReactNode;
+}
+
+const PAGE_SIZE = 40;
+
+const ResultsList: React.FC<ResultsListProps> = ({ results, searchQuery, onPick, highlight }) => {
+    const [visible, setVisible] = React.useState(PAGE_SIZE);
+    const sentinelRef = React.useRef<HTMLDivElement | null>(null);
+
+    // Reset visible window when the underlying results change (new search)
+    React.useEffect(() => {
+        setVisible(PAGE_SIZE);
+    }, [results]);
+
+    // Auto-load more when the sentinel scrolls into view
+    React.useEffect(() => {
+        const el = sentinelRef.current;
+        if (!el) return;
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries[0]?.isIntersecting) {
+                    setVisible((v) => Math.min(v + PAGE_SIZE, results.length));
+                }
+            },
+            { root: null, rootMargin: '200px' }
+        );
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [results.length]);
+
+    const slice = results.slice(0, visible);
+    const remaining = results.length - visible;
+
+    return (
+        <>
+            {slice.map((result, i) => (
+                <div
+                    key={`${result.book}-${result.chapter}-${result.verse}-${i}`}
+                    onClick={() => onPick(result)}
+                    className="p-4 hover:bg-white/5 cursor-pointer transition-colors"
+                >
+                    <div className="flex items-center gap-2 mb-2">
+                        <Book size={14} className="text-gold-500" />
+                        <span className="text-gold-400 font-medium">
+                            {result.book} {result.chapter}:{result.verse}
+                        </span>
+                    </div>
+
+                    {result.englishText && (
+                        <p className="text-crema-100 text-sm mb-2">
+                            🇺🇸 {highlight(result.englishText, searchQuery)}
+                        </p>
+                    )}
+
+                    {result.teluguText && (
+                        <p className="text-slate-300 text-sm mb-2">
+                            🇮🇳 {result.teluguText}
+                        </p>
+                    )}
+
+                    {result.greekText && (
+                        <p className="text-slate-400 text-sm italic">
+                            🇬🇷 {result.greekText}
+                        </p>
+                    )}
+
+                    {result.hebrewText && (
+                        <p className="text-slate-400 text-sm text-right font-hebrew" dir="rtl">
+                            🇮🇱 {result.hebrewText}
+                        </p>
+                    )}
+                </div>
+            ))}
+
+            {remaining > 0 && (
+                <div ref={sentinelRef} className="p-4 text-center border-t border-white/5">
+                    <button
+                        onClick={() => setVisible((v) => Math.min(v + PAGE_SIZE, results.length))}
+                        className="px-4 py-2 text-sm text-gold-400 hover:text-gold-300 hover:bg-gold-500/10 rounded-lg transition-colors"
+                    >
+                        Load {Math.min(PAGE_SIZE, remaining)} more ({remaining.toLocaleString()} remaining)
+                    </button>
+                </div>
+            )}
+        </>
+    );
+};

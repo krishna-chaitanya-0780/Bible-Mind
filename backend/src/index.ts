@@ -62,7 +62,8 @@ app.use(helmet({
 app.use(cors({
   origin: true, // Allow all origins for deployment
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Device-Id']
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Device-Id', 'Range'],
+  exposedHeaders: ['Accept-Ranges', 'Content-Range', 'Content-Length']
 }));
 app.use(compression());
 app.use(express.json({ limit: '15mb' }));
@@ -151,6 +152,7 @@ app.use('/generated_images', express.static(path.join(__dirname, '../public/gene
 app.use('/clean_art', express.static(path.join(__dirname, '../public/clean_art')));
 app.use('/shared_cards', express.static(path.join(__dirname, '../public/shared_cards')));
 app.use('/gallery_uploads', express.static(path.join(__dirname, '../public/gallery_uploads')));
+app.use('/generated_music', express.static(path.join(__dirname, '../public/generated_music')));
 app.use('/book_media/adam-eve', express.static(path.join(__dirname, '../../resources/Books/Adam & Eve')));
 
 // Gallery API - List generated images

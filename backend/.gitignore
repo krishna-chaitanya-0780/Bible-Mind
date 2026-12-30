@@ -6,5 +6,6 @@ dist
 data/app_store/
 public/shared_cards/
 public/gallery_uploads/
+public/generated_music/
 
 /src/generated/prisma
