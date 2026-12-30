@@ -16,7 +16,14 @@ import compression from 'compression';
 import path from 'path';
 import fs from 'fs';
 import { dataStore } from './services/dataStore';
+import { bibleStudyEngine } from './services/bibleStudyEngine';
 import { initCronJobs, triggerImageGen } from './cronJobs';
+import studyRoutes from './routes/studyRoutes';
+import booksLibraryRouter from './routes/booksLibrary';
+import galleryRoutes from './routes/galleryRoutes';
+import profileEngineRouter from './routes/profileEngine';
+import highlightsRouter from './routes/highlightsRoutes';
+import planRoutes from './routes/planRoutes';
 
 import booksRouter from './routes/books';
 import versesRouter from './routes/verses';
@@ -34,6 +41,7 @@ import quizRouter from './routes/quiz';
 import authRouter from './routes/auth';
 import dailyVerseRouter from './routes/dailyVerse';
 import exportRouter from './routes/export';
+import aiStudyRouter from './routes/aiStudy';
 
 import v2AuthRouter from './routes/authRoutesV2';
 import updateRouter from './routes/update';
@@ -48,14 +56,16 @@ const app: Application = express();
 const PORT = process.env.PORT || 3001;
 
 // Middleware
-app.use(helmet());
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' }
+}));
 app.use(cors({
   origin: true, // Allow all origins for deployment
-  methods: ['GET', 'POST', 'PUT', 'DELETE'],
-  allowedHeaders: ['Content-Type', 'Authorization']
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Device-Id']
 }));
 app.use(compression());
-app.use(express.json());
+app.use(express.json({ limit: '15mb' }));
 
 // Request logging
 app.use((req: Request, _res: Response, next: NextFunction) => {
@@ -100,6 +110,7 @@ app.get('/api', (_req: Request, res: Response) => {
 
 // Standard Routes
 app.use('/api/books', booksRouter);
+app.use('/api/verses/parallel', parallelVersesRouter); // MUST be before /api/verses to avoid route conflict
 app.use('/api/verses', versesRouter);
 app.use('/api/strongs', strongsRouter);
 app.use('/api/search', searchRouter);
@@ -122,14 +133,25 @@ app.use('/api/cross-references', crossReferencesRouter);
 app.use('/api/v2/search', v2SearchRouter);
 app.use('/api/v2/auth', v2AuthRouter);
 app.use('/api/update', updateRouter);
+app.use('/api/ai-study', aiStudyRouter);
 
 app.use('/api/concordance', concordanceRouter);
-app.use('/api/verses/parallel', parallelVersesRouter);
+
 app.use('/api/dictionary', wordDictionaryRouter);
 app.use('/api/verse-meanings', verseMeaningsRouter);
+app.use('/api/study', studyRoutes);
+app.use('/api/library', booksLibraryRouter);
+app.use('/api/gallery', galleryRoutes);
+app.use('/api/profile', profileEngineRouter);
+app.use('/api/highlights', highlightsRouter);
+app.use('/api/plans', planRoutes);
 
-// Serve generated images statically
+// Serve static media assets (cross-origin allowed via Helmet policy above)
 app.use('/generated_images', express.static(path.join(__dirname, '../public/generated_images')));
+app.use('/clean_art', express.static(path.join(__dirname, '../public/clean_art')));
+app.use('/shared_cards', express.static(path.join(__dirname, '../public/shared_cards')));
+app.use('/gallery_uploads', express.static(path.join(__dirname, '../public/gallery_uploads')));
+app.use('/book_media/adam-eve', express.static(path.join(__dirname, '../../resources/Books/Adam & Eve')));
 
 // Gallery API - List generated images
 app.get('/api/gallery', (_req: Request, res: Response) => {
@@ -189,6 +211,7 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 async function startServer() {
   try {
     await dataStore.loadAllData();
+    bibleStudyEngine.init();
     initCronJobs(); // Start background jobs
 
     app.listen(PORT, () => {

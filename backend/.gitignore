@@ -2,5 +2,9 @@ node_modules
 dist
 # Keep environment variables out of version control
 .env
+.jwt_secret
+data/app_store/
+public/shared_cards/
+public/gallery_uploads/
 
 /src/generated/prisma

@@ -91,6 +91,41 @@ router.get('/books', (_req: Request, res: Response) => {
 });
 
 /**
+ * GET /api/telugu/search?q=query&limit=50
+ * Search Telugu verses by Roman transliteration or Telugu script
+ * MUST be defined BEFORE /:bookId to avoid Express matching "search" as a bookId
+ */
+router.get('/search', (req: Request, res: Response) => {
+    const query = req.query.q as string;
+    const limit = Math.min(parseInt(req.query.limit as string) || 50, 200);
+    
+    if (!query || query.length < 2) {
+        res.status(400).json({
+            success: false,
+            error: 'Search query must be at least 2 characters',
+            code: 400
+        });
+        return;
+    }
+    
+    const results = searchTeluguVerses(query, limit);
+    
+    // Get the Telugu equivalents used for search
+    const teluguTermsUsed = containsTelugu(query) ? [query] : romanToTelugu(query);
+    
+    res.json({
+        success: true,
+        data: results,
+        meta: {
+            total: results.length,
+            query,
+            teluguSearchTerms: teluguTermsUsed,
+            limit
+        }
+    });
+});
+
+/**
  * GET /api/telugu/:bookId
  * Get Telugu book info
  */
@@ -217,132 +252,60 @@ router.get('/:bookId/:chapter/:verse', (req: Request, res: Response) => {
 });
 
 // ============================================
-// TELUGU TRANSLITERATION SEARCH
+// TELUGU TRANSLITERATION SEARCH (Full Database)
 // ============================================
 
-/**
- * Roman to Telugu transliteration mapping
- * Maps common romanized Telugu (Manglish/Tenglish) to Telugu script
- */
-const ROMAN_TO_TELUGU: Record<string, string> = {
-    // Vowels
-    'aa': 'ా', 'a': 'అ', 'ii': 'ీ', 'i': 'ఇ', 'uu': 'ూ', 'u': 'ఉ',
-    'ee': 'ీ', 'e': 'ఎ', 'ai': 'ై', 'oo': 'ో', 'o': 'ఒ', 'au': 'ౌ',
-    'ri': 'ృ', 'ru': 'ృ',
-    
-    // Consonants with inherent 'a'
-    'kh': 'ఖ', 'k': 'క', 'gh': 'ఘ', 'g': 'గ', 'ng': 'ఙ',
-    'ch': 'చ', 'chh': 'ఛ', 'j': 'జ', 'jh': 'ఝ', 'ny': 'ఞ',
-    'th': 'థ', 't': 'ట', 'dh': 'ధ', 'd': 'డ', 'n': 'న',
-    'ph': 'ఫ', 'p': 'ప', 'bh': 'భ', 'b': 'బ', 'm': 'మ',
-    'y': 'య', 'r': 'ర', 'l': 'ల', 'v': 'వ', 'w': 'వ',
-    'sh': 'శ', 's': 'స', 'h': 'హ', 'f': 'ఫ', 'z': 'జ',
-    'x': 'క్ష', 'ksh': 'క్ష', 'gn': 'జ్ఞ', 'gy': 'జ్ఞ',
-    'tr': 'త్ర', 'pr': 'ప్ర', 'kr': 'క్ర',
-};
+// Load the comprehensive transliteration database (207,500+ entries from all 66 books)
+let translitDB: Record<string, string[]> = {};
+let translitDBLoaded = false;
 
-/**
- * Common Telugu words typed in Roman script -> Telugu equivalent
- * These are frequently searched Bible terms
- */
-const TELUGU_WORD_MAP: Record<string, string[]> = {
-    // God-related
-    'devudu': ['దేవుడు', 'దేవుని', 'దేవునికి'],
-    'deva': ['దేవ', 'దేవుని'],
-    'prabhu': ['ప్రభు', 'ప్రభువు', 'ప్రభువా'],
-    'prabhuvu': ['ప్రభువు'],
-    'yesu': ['యేసు', 'యేసూ'],
-    'yeshu': ['యేసు', 'యేసూ'],
-    'jesus': ['యేసు', 'యేసూ'],
-    'kristu': ['క్రీస్తు', 'క్రిస్తు'],
-    'christ': ['క్రీస్తు', 'క్రిస్తు'],
-    'christu': ['క్రీస్తు', 'క్రిస్తు'],
-    'atma': ['ఆత్మ', 'ఆత్మను'],
-    'aatma': ['ఆత్మ', 'ఆత్మను'],
-    'parishuddhudatma': ['పరిశుద్ధాత్మ'],
-    'parishuddhatma': ['పరిశుద్ధాత్మ'],
+function loadTranslitDB(): void {
+    if (translitDBLoaded) return;
     
-    // Creation terms
-    'srushti': ['సృష్టి', 'సృజించెను'],
-    'srujinchenu': ['సృజించెను'],
-    'bhumi': ['భూమి', 'భూమిని'],
-    'bhoomi': ['భూమి', 'భూమిని'],
-    'akasham': ['ఆకాశము', 'ఆకాశం'],
-    'aakasham': ['ఆకాశము', 'ఆకాశం'],
-    'velugu': ['వెలుగు', 'వెలుగును'],
-    'chikati': ['చీకటి', 'చీకటిని'],
-    'neeru': ['నీరు', 'నీళ్ళు'],
-    'jalamu': ['జలము', 'జలములు'],
-    'samudram': ['సముద్రము', 'సముద్రం'],
-    
-    // People terms
-    'manushya': ['మనుష్య', 'మనుష్యుడు'],
-    'manishi': ['మనిషి'],
-    'stri': ['స్త్రీ'],
-    'purusha': ['పురుషుడు'],
-    'kumara': ['కుమారుడు', 'కుమారుని'],
-    'thandri': ['తండ్రి'],
-    'thalli': ['తల్లి'],
-    'pillalu': ['పిల్లలు'],
-    
-    // Actions/Verbs
-    'prema': ['ప్రేమ', 'ప్రేమించు'],
-    'nammakam': ['నమ్మకము', 'నమ్మకం'],
-    'vishwasam': ['విశ్వాసము', 'విశ్వాసం'],
-    'nammu': ['నమ్ము', 'నమ్మండి'],
-    'prarthana': ['ప్రార్థన', 'ప్రార్థించు'],
-    'aashirvadham': ['ఆశీర్వాదము', 'ఆశీర్వదించు'],
-    'rakshana': ['రక్షణ', 'రక్షించు'],
-    'papam': ['పాపము', 'పాపం'],
-    'paapam': ['పాపము', 'పాపం'],
-    'kshamapana': ['క్షమాపణ', 'క్షమించు'],
-    'kshaminchu': ['క్షమించు'],
-    
-    // Scripture terms  
-    'vachanam': ['వాక్యము', 'వచనము'],
-    'vakyam': ['వాక్యము'],
-    'niyamam': ['నియమము', 'నియమం'],
-    'dharma': ['ధర్మము', 'ధర్మం'],
-    'satya': ['సత్యము', 'సత్యం'],
-    'satyam': ['సత్యము', 'సత్యం'],
-    
-    // Numbers  
-    'okati': ['ఒకటి', 'ఒక'],
-    'rendu': ['రెండు'],
-    'moodu': ['మూడు'],
-    'nalugu': ['నాలుగు'],
-    'aidu': ['ఐదు'],
-    
-    // Common phrases
-    'amen': ['ఆమేన్', 'ఆమెన్'],
-    'hallelujah': ['హల్లెలూయా'],
-    'hosanna': ['హోసన్నా'],
-};
+    const dbPath = path.join(__dirname, '../../data/telugu_transliteration_db.json');
+    if (fs.existsSync(dbPath)) {
+        try {
+            const raw = JSON.parse(fs.readFileSync(dbPath, 'utf-8'));
+            translitDB = raw.words || {};
+            translitDBLoaded = true;
+            console.log(`✅ Telugu transliteration DB loaded: ${Object.keys(translitDB).length} roman keys`);
+        } catch (err) {
+            console.error('Failed to load Telugu transliteration DB:', err);
+        }
+    } else {
+        console.warn('Telugu transliteration DB not found at', dbPath);
+    }
+}
+
+// Load on module init
+loadTranslitDB();
 
 /**
  * Convert Roman/English typed Telugu to possible Telugu script variations
+ * Uses full 207,500-entry database generated from all 66 Telugu Bible books
  */
 function romanToTelugu(input: string): string[] {
+    loadTranslitDB();
     const lower = input.toLowerCase().trim();
     
-    // Check if exact word mapping exists
-    if (TELUGU_WORD_MAP[lower]) {
-        return TELUGU_WORD_MAP[lower];
+    // 1. Exact match in full database
+    if (translitDB[lower]) {
+        return translitDB[lower];
     }
     
-    // Check partial word mappings
-    const partialMatches: string[] = [];
-    for (const [roman, teluguVariants] of Object.entries(TELUGU_WORD_MAP)) {
-        if (roman.includes(lower) || lower.includes(roman)) {
-            partialMatches.push(...teluguVariants);
+    // 2. Partial/prefix match - find all keys that start with or contain the query
+    const matches: Set<string> = new Set();
+    
+    for (const [roman, teluguWords] of Object.entries(translitDB)) {
+        if (roman.startsWith(lower) || lower.startsWith(roman)) {
+            for (const tw of teluguWords.slice(0, 5)) { // Limit per key
+                matches.add(tw);
+            }
         }
+        if (matches.size >= 50) break; // Cap total results
     }
     
-    if (partialMatches.length > 0) {
-        return [...new Set(partialMatches)];
-    }
-    
-    return [];
+    return [...matches];
 }
 
 /**
@@ -426,43 +389,5 @@ function searchTeluguVerses(query: string, limit: number = 50): Array<{
     
     return results;
 }
-
-/**
- * GET /api/telugu/search?q=query&limit=50
- * Search Telugu verses by Roman transliteration or Telugu script
- * Examples: 
- *   /api/telugu/search?q=devudu   -> finds verses with దేవుడు
- *   /api/telugu/search?q=yesu     -> finds verses with యేసు
- *   /api/telugu/search?q=prema    -> finds verses with ప్రేమ
- */
-router.get('/search', (req: Request, res: Response) => {
-    const query = req.query.q as string;
-    const limit = Math.min(parseInt(req.query.limit as string) || 50, 200);
-    
-    if (!query || query.length < 2) {
-        res.status(400).json({
-            success: false,
-            error: 'Search query must be at least 2 characters',
-            code: 400
-        });
-        return;
-    }
-    
-    const results = searchTeluguVerses(query, limit);
-    
-    // Get the Telugu equivalents used for search
-    const teluguTermsUsed = containsTelugu(query) ? [query] : romanToTelugu(query);
-    
-    res.json({
-        success: true,
-        data: results,
-        meta: {
-            total: results.length,
-            query,
-            teluguSearchTerms: teluguTermsUsed,
-            limit
-        }
-    });
-});
 
 export default router;

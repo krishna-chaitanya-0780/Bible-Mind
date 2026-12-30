@@ -143,7 +143,7 @@ router.get('/:bookId/:chapter/:verse', (req: Request, res: Response) => {
         const bookId = parseInt(req.params.bookId);
         const chapter = parseInt(req.params.chapter);
         const verseNum = parseInt(req.params.verse);
-        const limit = Math.min(Math.max(parseInt((req.query.limit as string) || '8'), 1), 50);
+        const limit = Math.min(Math.max(parseInt((req.query.limit as string) || '100'), 1), 500);
 
         if ([bookId, chapter, verseNum].some(n => Number.isNaN(n))) {
             res.status(400).json({

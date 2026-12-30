@@ -1,233 +1,191 @@
 import { Router, Request, Response } from 'express';
-import bcrypt from 'bcryptjs';
 import rateLimit from 'express-rate-limit';
-import fs from 'fs';
-import path from 'path';
+import { appStore, generateId, StoredUser } from '../services/appStore';
+import {
+  checkUserPassword,
+  getAuthenticatedUser,
+  hashUserPassword,
+  signSessionToken,
+  toPublicUser,
+  validatePasswordStrength
+} from '../services/localAuth';
 
 const router = Router();
-const DATA_DIR = path.join(__dirname, '../../data');
-const USERS_FILE = path.join(DATA_DIR, 'users.json');
 
-// ============ SECURITY: Rate Limiting ============
-// Limit login attempts to prevent brute force attacks
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCK_DURATION_MS = 15 * 60 * 1000;
+
 const authLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 5, // 5 attempts per window
-    message: {
-        success: false,
-        error: 'Too many login attempts. Please try again in 15 minutes.',
-        code: 'RATE_LIMITED'
-    },
-    standardHeaders: true,
-    legacyHeaders: false,
+  windowMs: 15 * 60 * 1000,
+  max: 25,
+  message: { success: false, error: 'Too many authentication attempts. Please wait a few minutes and try again.' },
+  standardHeaders: true,
+  legacyHeaders: false
 });
 
-// Limit registration to prevent spam
-const registerLimiter = rateLimit({
-    windowMs: 60 * 60 * 1000, // 1 hour
-    max: 3, // 3 registrations per hour per IP
-    message: {
-        success: false,
-        error: 'Too many registration attempts. Please try again later.',
-        code: 'RATE_LIMITED'
-    }
-});
-
-// ============ SECURITY: Password Validation ============
-function validatePassword(password: string): { valid: boolean; message: string } {
-    if (password.length < 8) {
-        return { valid: false, message: 'Password must be at least 8 characters long' };
-    }
-    if (!/[A-Z]/.test(password)) {
-        return { valid: false, message: 'Password must contain at least one uppercase letter' };
-    }
-    if (!/[a-z]/.test(password)) {
-        return { valid: false, message: 'Password must contain at least one lowercase letter' };
-    }
-    if (!/[0-9]/.test(password)) {
-        return { valid: false, message: 'Password must contain at least one number' };
-    }
-    return { valid: true, message: 'Password is strong' };
+function normalizeEmail(email: string): string {
+  return String(email || '').trim().toLowerCase().replace(/[<>]/g, '');
 }
 
-// ============ SECURITY: Input Sanitization ============
-function sanitizeEmail(email: string): string {
-    return email.toLowerCase().trim().replace(/[<>]/g, '');
-}
-
-function sanitizeName(name: string): string {
-    return name.trim().replace(/[<>\\\/]/g, '').substring(0, 100);
-}
-
-// Ensure data directory exists
-if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-}
-
-interface User {
-    id: string;
-    email: string;
-    password: string; // Hashed
-    name: string;
-    createdAt: string;
-    lastLoginAt?: string;
-    failedAttempts?: number;
-}
-
-function loadUsers(): User[] {
-    if (!fs.existsSync(USERS_FILE)) return [];
-    try {
-        return JSON.parse(fs.readFileSync(USERS_FILE, 'utf-8'));
-    } catch { return []; }
-}
-
-function saveUsers(users: User[]) {
-    fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2));
-}
-
-// ============ ROUTES ============
-
-// Register (with rate limiting and password validation)
-router.post('/register', registerLimiter, async (req: Request, res: Response) => {
-    const { email, password, name } = req.body;
-
-    if (!email || !password) {
-        res.status(400).json({ success: false, error: 'Email and password are required' });
-        return;
+router.post('/register', authLimiter, async (req: Request, res: Response) => {
+  try {
+    const { email, password, name, preferredLanguage } = req.body || {};
+    const cleanEmail = normalizeEmail(email);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanEmail.length > 160) {
+      res.status(400).json({ success: false, error: 'Please enter a valid email address.' });
+      return;
     }
 
-    // Validate email format
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-        res.status(400).json({ success: false, error: 'Invalid email format' });
-        return;
+    const pwErr = validatePasswordStrength(password);
+    if (pwErr) {
+      res.status(400).json({ success: false, error: pwErr });
+      return;
     }
 
-    // Validate password strength
-    const passwordCheck = validatePassword(password);
-    if (!passwordCheck.valid) {
-        res.status(400).json({ success: false, error: passwordCheck.message });
-        return;
+    if (appStore.findUserByEmail(cleanEmail)) {
+      res.status(409).json({ success: false, error: 'An account with this email already exists.' });
+      return;
     }
 
-    const users = loadUsers();
-    const sanitizedEmail = sanitizeEmail(email);
+    const lang = ['en', 'te', 'hi', 'he', 'el'].includes(preferredLanguage) ? preferredLanguage : 'te';
+    const safeName = String(name || cleanEmail.split('@')[0])
+      .trim()
+      .replace(/[<>]/g, '')
+      .slice(0, 80);
 
-    // Check if email already exists
-    if (users.find(u => u.email === sanitizedEmail)) {
-        res.status(400).json({ success: false, error: 'Email already registered' });
-        return;
-    }
-
-    // Hash password with strong salt
-    const hashedPassword = await bcrypt.hash(password, 12);
-
-    const newUser: User = {
-        id: Date.now().toString(36) + Math.random().toString(36).substr(2, 9),
-        email: sanitizedEmail,
-        password: hashedPassword,
-        name: sanitizeName(name || email.split('@')[0]),
-        createdAt: new Date().toISOString(),
-        failedAttempts: 0
+    const user: StoredUser = {
+      id: generateId('usr'),
+      email: cleanEmail,
+      name: safeName || 'Reader',
+      passwordHash: await hashUserPassword(String(password)),
+      createdAt: new Date().toISOString(),
+      lastLoginAt: new Date().toISOString(),
+      preferredLanguage: lang,
+      readerFont: 'Newsreader',
+      unlockedAllBooks: true,
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+      tokenVersion: 1
     };
 
-    users.push(newUser);
-    saveUsers(users);
+    appStore.upsertUser(user);
+    const token = signSessionToken(user);
 
     res.status(201).json({
-        success: true,
-        data: {
-            id: newUser.id,
-            email: newUser.email,
-            name: newUser.name
-        },
-        message: 'Account created successfully'
+      success: true,
+      data: {
+        user: toPublicUser(user),
+        token
+      },
+      message: 'Account created securely. All books and synced notes are unlocked.'
     });
+  } catch (err) {
+    console.error('[Auth] Register error:', err);
+    res.status(500).json({ success: false, error: 'Could not create account.' });
+  }
 });
 
-// Login (with rate limiting)
 router.post('/login', authLimiter, async (req: Request, res: Response) => {
-    const { email, password } = req.body;
-
-    if (!email || !password) {
-        res.status(400).json({ success: false, error: 'Email and password are required' });
-        return;
+  try {
+    const { email, password } = req.body || {};
+    const cleanEmail = normalizeEmail(email);
+    if (!cleanEmail || !password) {
+      res.status(400).json({ success: false, error: 'Email and password are required.' });
+      return;
     }
 
-    const users = loadUsers();
-    const sanitizedEmail = sanitizeEmail(email);
-    const user = users.find(u => u.email === sanitizedEmail);
-
+    const user = appStore.findUserByEmail(cleanEmail);
     if (!user) {
-        // Don't reveal whether email exists
-        res.status(401).json({ success: false, error: 'Invalid email or password' });
-        return;
+      res.status(401).json({ success: false, error: 'Invalid email or password.' });
+      return;
     }
 
-    const isValidPassword = await bcrypt.compare(password, user.password);
-    if (!isValidPassword) {
-        // Track failed attempts
-        user.failedAttempts = (user.failedAttempts || 0) + 1;
-        saveUsers(users);
-        res.status(401).json({ success: false, error: 'Invalid email or password' });
-        return;
+    // Account lockout check against brute force
+    if (user.lockedUntil && new Date(user.lockedUntil).getTime() > Date.now()) {
+      const minsLeft = Math.max(1, Math.ceil((new Date(user.lockedUntil).getTime() - Date.now()) / 60000));
+      res.status(423).json({
+        success: false,
+        error: `Account temporarily locked after multiple failed attempts. Try again in ${minsLeft} minute(s).`
+      });
+      return;
     }
 
-    // Reset failed attempts on successful login
-    user.failedAttempts = 0;
+    const ok = await checkUserPassword(String(password), user.passwordHash);
+    if (!ok) {
+      const attempts = (user.failedLoginAttempts || 0) + 1;
+      user.failedLoginAttempts = attempts;
+      if (attempts >= MAX_FAILED_ATTEMPTS) {
+        user.lockedUntil = new Date(Date.now() + LOCK_DURATION_MS).toISOString();
+      }
+      appStore.upsertUser(user);
+      const remaining = Math.max(0, MAX_FAILED_ATTEMPTS - attempts);
+      res.status(401).json({
+        success: false,
+        error:
+          remaining > 0
+            ? `Invalid email or password. ${remaining} attempt(s) remaining before temporary lock.`
+            : 'Too many failed attempts. Account locked for 15 minutes.'
+      });
+      return;
+    }
+
+    user.failedLoginAttempts = 0;
+    user.lockedUntil = null;
     user.lastLoginAt = new Date().toISOString();
-    saveUsers(users);
+    if (!user.tokenVersion) user.tokenVersion = 1;
+    appStore.upsertUser(user);
 
+    const token = signSessionToken(user);
     res.json({
-        success: true,
-        data: {
-            id: user.id,
-            email: user.email,
-            name: user.name
-        },
-        message: 'Login successful'
+      success: true,
+      data: {
+        user: toPublicUser(user),
+        token
+      }
     });
+  } catch (err) {
+    console.error('[Auth] Login error:', err);
+    res.status(500).json({ success: false, error: 'Could not sign in.' });
+  }
 });
 
-// Get user profile (simple validation)
-router.get('/profile/:userId', (req: Request, res: Response) => {
-    const { userId } = req.params;
-
-    // Validate userId format
-    if (!userId || userId.length < 5 || userId.length > 50) {
-        res.status(400).json({ success: false, error: 'Invalid user ID' });
-        return;
-    }
-
-    const users = loadUsers();
-    const user = users.find(u => u.id === userId);
-
-    if (!user) {
-        res.status(404).json({ success: false, error: 'User not found' });
-        return;
-    }
-
-    res.json({
-        success: true,
-        data: {
-            id: user.id,
-            email: user.email,
-            name: user.name,
-            createdAt: user.createdAt
-        }
-    });
+router.post('/logout', (req: Request, res: Response) => {
+  const user = getAuthenticatedUser(req);
+  if (user) {
+    // Rotate tokenVersion so the issued JWT cannot be reused
+    user.tokenVersion = (user.tokenVersion || 1) + 1;
+    appStore.upsertUser(user);
+  }
+  res.json({ success: true, message: 'Signed out and session revoked.' });
 });
 
-// Password strength check endpoint
-router.post('/check-password', (req: Request, res: Response) => {
-    const { password } = req.body;
-    if (!password) {
-        res.status(400).json({ success: false, error: 'Password is required' });
-        return;
-    }
-    const result = validatePassword(password);
-    res.json({ success: true, ...result });
+router.get('/me', (req: Request, res: Response) => {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    res.status(401).json({ success: false, error: 'Not signed in.' });
+    return;
+  }
+  res.json({ success: true, data: { user: toPublicUser(user) } });
+});
+
+router.patch('/preferences', (req: Request, res: Response) => {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    res.status(401).json({ success: false, error: 'Sign in required.' });
+    return;
+  }
+  const { preferredLanguage, readerFont, name } = req.body || {};
+  if (['en', 'te', 'hi', 'he', 'el'].includes(preferredLanguage)) {
+    user.preferredLanguage = preferredLanguage;
+  }
+  if (typeof readerFont === 'string' && readerFont.trim()) {
+    user.readerFont = readerFont.trim().slice(0, 60);
+  }
+  if (typeof name === 'string' && name.trim()) {
+    user.name = name.trim().replace(/[<>]/g, '').slice(0, 80);
+  }
+  appStore.upsertUser(user);
+  res.json({ success: true, data: { user: toPublicUser(user) } });
 });
 
 export default router;
-

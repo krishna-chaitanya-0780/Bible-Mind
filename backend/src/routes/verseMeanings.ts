@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { prisma } from '../services/database';
+import { dataStore } from '../services/dataStore';
 
 const router = Router();
 
@@ -22,6 +22,9 @@ interface WordMeaning {
     firstReference: string;
 }
 
+// In-memory cache for generated meanings
+const meaningCache: Map<string, { data: WordMeaning[]; generatedAt: Date }> = new Map();
+
 // Test endpoint to verify route is working
 router.get('/test', (_req: Request, res: Response) => {
     res.json({
@@ -36,7 +39,7 @@ router.get('/test', (_req: Request, res: Response) => {
 
 /**
  * GET /api/verse-meanings/:bookId/:chapter/:verse
- * Get AI-generated word meanings for a verse (cached)
+ * Get AI-generated word meanings for a verse (cached in memory)
  */
 router.get('/:bookId/:chapter/:verse', async (req: Request, res: Response) => {
     try {
@@ -48,82 +51,81 @@ router.get('/:bookId/:chapter/:verse', async (req: Request, res: Response) => {
             return res.status(400).json({ success: false, error: 'Invalid parameters' });
         }
 
-        // Check cache first (skip if table doesn't exist)
-        let cached = null;
-        try {
-            cached = await prisma.verseWordMeaning.findUnique({
-                where: {
-                    bookId_chapter_verse: { bookId, chapter, verse }
-                }
-            });
-        } catch (cacheErr: any) {
-            // Table might not exist yet - continue without cache
-            console.log('Cache lookup skipped (table may not exist):', cacheErr.message);
-        }
-
+        // Check in-memory cache first
+        const cacheKey = `${bookId}-${chapter}-${verse}`;
+        const cached = meaningCache.get(cacheKey);
         if (cached) {
             return res.json({
                 success: true,
                 cached: true,
-                data: cached.wordMeanings,
+                data: cached.data,
                 generatedAt: cached.generatedAt
             });
         }
 
-        // Get the verse from database
-        const verseData = await prisma.verse.findUnique({
-            where: {
-                bookId_chapter_verse: { bookId, chapter, verse }
-            },
-            include: { book: true }
-        });
-
+        // Get the verse from in-memory dataStore
+        const verseData = dataStore.getVerse(bookId, chapter, verse);
         if (!verseData) {
             return res.status(404).json({ success: false, error: 'Verse not found' });
         }
 
+        const book = dataStore.getBook(bookId);
+        const bookName = book?.bookName || verseData.bookName || `Book ${bookId}`;
+
         const isOT = bookId <= 39;
         const originalText = isOT ? verseData.hebrewText : verseData.greekText;
-        const translations = verseData.translations as any;
-        const kjvText = translations?.kjv || '';
+        const kjvText = verseData.kjvText || '';
 
         if (!originalText) {
+            // If no original text, try to generate meanings from KJV text using local dictionary
+            const localMeanings = generateLocalMeanings(verseData, isOT);
+            if (localMeanings.length > 0) {
+                meaningCache.set(cacheKey, { data: localMeanings, generatedAt: new Date() });
+                return res.json({
+                    success: true,
+                    cached: false,
+                    data: localMeanings,
+                    generatedAt: new Date()
+                });
+            }
             return res.status(404).json({ success: false, error: 'Original text not available for this verse' });
         }
 
-        // Generate meanings using AI
-        const wordMeanings = await generateWordMeanings(
-            originalText,
-            kjvText,
-            isOT ? 'Hebrew' : 'Greek',
-            verseData.book.bookName,
-            chapter,
-            verse
-        );
-
-        // Try to cache the result (skip if table doesn't exist)
-        let generatedAt = new Date();
-        try {
-            const savedMeaning = await prisma.verseWordMeaning.create({
-                data: {
-                    bookId,
+        // Try AI generation if API key is available
+        if (OPENAI_API_KEY || OPENROUTER_API_KEY) {
+            try {
+                const wordMeanings = await generateWordMeanings(
+                    originalText,
+                    kjvText,
+                    isOT ? 'Hebrew' : 'Greek',
+                    bookName,
                     chapter,
-                    verse,
-                    wordMeanings: wordMeanings as any,
-                    modelUsed: 'gpt-4o-mini'
-                }
-            });
-            generatedAt = savedMeaning.generatedAt;
-        } catch (saveErr: any) {
-            // Cache save failed - continue without caching
-            console.log('Cache save skipped:', saveErr.message);
+                    verse
+                );
+
+                // Cache the result in memory
+                meaningCache.set(cacheKey, { data: wordMeanings, generatedAt: new Date() });
+
+                return res.json({
+                    success: true,
+                    cached: false,
+                    data: wordMeanings,
+                    generatedAt: new Date()
+                });
+            } catch (aiError: any) {
+                console.error('AI generation failed, falling back to local:', aiError.message);
+            }
         }
+
+        // Fallback: generate local meanings from Strong's dictionary
+        const localMeanings = generateLocalMeanings(verseData, isOT);
+        meaningCache.set(cacheKey, { data: localMeanings, generatedAt: new Date() });
 
         return res.json({
             success: true,
             cached: false,
-            data: wordMeanings,
-            generatedAt: generatedAt
+            data: localMeanings,
+            generatedAt: new Date()
         });
 
     } catch (error: any) {
@@ -131,6 +133,38 @@ router.get('/:bookId/:chapter/:verse', async (req: Request, res: Response) => {
         return res.status(500).json({ success: false, error: error.message || 'Failed to get verse meanings' });
     }
 });
+
+/**
+ * Generate meanings locally using the Strong's dictionary in dataStore
+ */
+function generateLocalMeanings(verseData: any, isOT: boolean): WordMeaning[] {
+    const originalText = isOT ? verseData.hebrewText : verseData.greekText;
+    if (!originalText) return [];
+
+    const words = originalText.split(/\s+/).filter((w: string) => w.length > 1);
+    const meanings: WordMeaning[] = [];
+
+    for (const word of words) {
+        // Try to find this word in Strong's dictionary
+        const results = dataStore.searchStrongs(word);
+        if (results && results.length > 0) {
+            const def = results[0];
+            // Look up multilang for Telugu meaning
+            const multiLang = dataStore.getStrongsMultiLang(def.strongsNumber);
+            meanings.push({
+                word: word,
+                strongsNumber: def.strongsNumber,
+                transliteration: '',
+                meaning: def.gloss || '',
+                teluguMeaning: multiLang?.telugu || '',
+                occurrences: def.occurrences || 0,
+                firstReference: def.firstOccurrence || ''
+            });
+        }
+    }
+
+    return meanings;
+}
 
 /**
  * Generate word meanings using OpenAI API (with OpenRouter fallback)

@@ -12,6 +12,10 @@ class DataStore {
   private hebrewToGreek: Map<string, GreekEquivalent[]> = new Map();
   private versesByBook: Map<number, BibleVerse[]> = new Map();
   private versesByChapter: Map<string, BibleVerse[]> = new Map();
+  // Inverted word index: lowercase token -> set of verse keys. Built once after loadVerses().
+  private wordIndex: Map<string, Set<string>> = new Map();
+  // Ordered verse keys for stable, fast iteration over scanning fallbacks
+  private orderedVerseKeys: string[] = [];
   private isLoaded: boolean = false;
 
   private normalizeStrongsNumber(input: string): string {
@@ -55,6 +59,59 @@ class DataStore {
     console.log(`   - ${this.books.size} books`);
     console.log(`   - ${this.verses.size} verses`);
     console.log(`   - ${this.strongs.size} Strong's definitions`);
+
+    // Build inverted index for fast search (after verses are loaded)
+    const indexStart = Date.now();
+    this.buildSearchIndex();
+    console.log(`   - search index: ${this.wordIndex.size} tokens in ${Date.now() - indexStart}ms`);
+  }
+
+  /**
+   * Tokenize a verse's multilingual text into lowercased word tokens.
+   * Covers: Latin, Hebrew, Greek, Telugu, Devanagari. Strips Hebrew nikkud.
+   */
+  private tokenize(text: string): string[] {
+    if (!text) return [];
+    // Strip Hebrew vowel points so "בְּרֵאשִׁית" and "בראשית" tokenize the same
+    const stripped = text.replace(/[\u0591-\u05C7]/g, '');
+    // Split on any char that isn't a letter (any script) or digit
+    // Unicode-aware \p{L} needs the /u flag
+    return stripped
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter(t => t.length >= 2);
+  }
+
+  private buildSearchIndex(): void {
+    this.wordIndex.clear();
+    this.orderedVerseKeys = [];
+
+    for (const [key, verse] of this.verses) {
+      this.orderedVerseKeys.push(key);
+      const fields = [
+        verse.kjvText,
+        verse.webText,
+        verse.hebrewText,
+        verse.greekText,
+        verse.jpsText,
+        verse.brentonText,
+      ];
+
+      const seenInVerse = new Set<string>();
+      for (const field of fields) {
+        if (!field) continue;
+        for (const token of this.tokenize(field)) {
+          if (seenInVerse.has(token)) continue;
+          seenInVerse.add(token);
+          let bucket = this.wordIndex.get(token);
+          if (!bucket) {
+            bucket = new Set<string>();
+            this.wordIndex.set(token, bucket);
+          }
+          bucket.add(key);
+        }
+      }
+    }
   }
 
   private async loadBooks(): Promise<void> {
@@ -64,7 +121,7 @@ class DataStore {
       const results: BibleBook[] = [];
 
       fs.createReadStream(filePath)
-        .pipe(csvParser())
+        .pipe(csvParser({ mapHeaders: ({ header }) => header.trim().replace(/^\uFEFF/, '') }))
         .on('data', (row) => {
           const book: BibleBook = {
             bookId: parseInt(row.book_id) || 0,
@@ -98,7 +155,7 @@ class DataStore {
 
     return new Promise((resolve, reject) => {
       fs.createReadStream(filePath)
-        .pipe(csvParser())
+        .pipe(csvParser({ mapHeaders: ({ header }) => header.trim().replace(/^\uFEFF/, '') }))
         .on('data', (row) => {
           const verse: BibleVerse = {
             id: parseInt(row.id) || 0,
@@ -282,7 +339,7 @@ class DataStore {
 
     return new Promise((resolve, reject) => {
       fs.createReadStream(filePath)
-        .pipe(csvParser())
+        .pipe(csvParser({ mapHeaders: ({ header }) => header.trim().replace(/^\uFEFF/, '') }))
         .on('data', (row) => {
           const strongsNumberRaw = (row.strongs_number || row.strongsNumber || row.strongs || '').toString();
           const strongsNumber = this.normalizeStrongsNumber(strongsNumberRaw);
@@ -386,35 +443,87 @@ class DataStore {
       return aExact - bExact;
     });
 
-    return results.slice(0, 100);
+    return results;
   }
 
+  /**
+   * Fast Bible full-text search.
+   * - Uses an inverted word index for word/prefix matches (O(matches))
+   * - Falls back to substring scan for short / partial queries
+   * - Pass `limit = 0` or a negative number to return ALL matches (no cap)
+   */
   searchVerses(query: string, limit: number = 100): BibleVerse[] {
-    const lowerQuery = query.toLowerCase();
-    const results: BibleVerse[] = [];
+    const raw = (query || '').trim();
+    if (!raw) return [];
 
-    for (const verse of this.verses.values()) {
-      if (results.length >= limit) break;
+    const noLimit = !limit || limit <= 0;
+    const stripNikkud = (s: string) => s.replace(/[\u0591-\u05C7]/g, '');
 
-      // Search across ALL language texts
-      const searchableTexts = [
-        verse.kjvText,
-        verse.webText,
-        verse.hebrewText,
-        verse.greekText,
-        verse.jpsText,
-        verse.brentonText
-      ].filter(Boolean); // Filter out undefined/null values
+    const lowerQuery = stripNikkud(raw.toLowerCase());
+    // Unicode-aware token split on the query itself
+    const queryTokens = lowerQuery.split(/[^\p{L}\p{N}]+/u).filter(t => t.length >= 2);
 
-      const found = searchableTexts.some(text =>
-        text && text.toLowerCase().includes(lowerQuery)
-      );
+    const scoreMap = new Map<string, number>();
 
-      if (found) {
-        results.push(verse);
+    const bump = (key: string, score: number) => {
+      const prev = scoreMap.get(key) || 0;
+      if (score > prev) scoreMap.set(key, score);
+    };
+
+    // 1) Indexed lookup: each query token -> exact token match in index
+    for (const token of queryTokens) {
+      const exact = this.wordIndex.get(token);
+      if (exact) {
+        for (const key of exact) bump(key, 100);
       }
     }
 
+    // 2) Prefix match through the index for each token (e.g. "love" -> "loved", "loves")
+    //    This is O(tokens) over the index keys; still very fast (< ~50k tokens total)
+    if (scoreMap.size < 10_000) {
+      for (const token of queryTokens) {
+        if (token.length < 3) continue;
+        for (const indexedToken of this.wordIndex.keys()) {
+          if (indexedToken === token) continue;
+          if (indexedToken.startsWith(token) || token.startsWith(indexedToken)) {
+            const bucket = this.wordIndex.get(indexedToken)!;
+            for (const key of bucket) bump(key, 60);
+          }
+        }
+      }
+    }
+
+    // 3) Substring fallback for short queries or when index found nothing.
+    //    Still linear but only runs when we actually need it.
+    if (scoreMap.size === 0 || lowerQuery.length < 2) {
+      for (const key of this.orderedVerseKeys) {
+        const verse = this.verses.get(key)!;
+        const haystack = (
+          (verse.kjvText || '') + '\n' +
+          (verse.webText || '') + '\n' +
+          stripNikkud(verse.hebrewText || '') + '\n' +
+          (verse.greekText || '') + '\n' +
+          (verse.jpsText || '') + '\n' +
+          (verse.brentonText || '')
+        ).toLowerCase();
+        if (haystack.includes(lowerQuery)) {
+          bump(key, 40);
+        }
+      }
+    }
+
+    // Rank: higher score first, then canonical verse order
+    const ranked = Array.from(scoreMap.entries()).sort((a, b) => {
+      if (b[1] !== a[1]) return b[1] - a[1];
+      return a[0].localeCompare(b[0], 'en', { numeric: true });
+    });
+
+    const sliced = noLimit ? ranked : ranked.slice(0, limit);
+    const results: BibleVerse[] = [];
+    for (const [key] of sliced) {
+      const v = this.verses.get(key);
+      if (v) results.push(v);
+    }
     return results;
   }
 
