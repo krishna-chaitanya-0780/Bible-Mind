@@ -1,6 +1,7 @@
 use_default_settings: true
 
 server:
+  secret_key: "__SEARXNG_RUNTIME_SECRET__"
   limiter: false
   image_proxy: true
 
