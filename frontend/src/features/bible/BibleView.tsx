@@ -437,11 +437,12 @@ export default function BibleView() {
   }
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_350px] min-h-[calc(100vh-4rem)]">
-      {/* Main Reading Column */}
-      <section className="min-w-0 px-4 sm:px-8 lg:px-12 py-6 lg:py-8">
-        {/* Quiet Selector Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-5 mb-6 border-b border-rule/60">
+    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_350px] h-full overflow-hidden">
+      {/* Main Reading Column — toolbar pinned right below top search bar; ONLY verses scroll */}
+      <section className="min-w-0 min-h-0 h-full flex flex-col overflow-hidden">
+        {/* Pinned Selector Toolbar */}
+        <div className="shrink-0 bg-paper/95 backdrop-blur-sm px-4 sm:px-8 lg:px-12 pt-4 pb-3.5 border-b border-rule/60 z-20">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
             {/* Book selector */}
             <div className="relative">
@@ -627,16 +628,17 @@ export default function BibleView() {
             </div>
           </div>
         </div>
+        </div>
 
-        {/* Sticky Multi-Verse Selection Bar (works across ANY books & chapters!) */}
+        {/* Pinned Multi-Verse Selection Bar (stays anchored beneath toolbar) */}
         <AnimatePresence>
           {selectedVerses.length > 0 && (
             <motion.div
-              initial={{ opacity: 0, y: -10, scale: 0.985 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.985 }}
-              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="sticky top-[74px] z-20 max-w-[74ch] mx-auto mb-5 rounded-2xl bg-pure/95 backdrop-blur-md border border-rule shadow-book px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              className="shrink-0 mx-4 sm:mx-8 lg:mx-12 mt-3 z-20 rounded-2xl bg-pure/95 backdrop-blur-md border border-rule shadow-soft px-4 py-2.5 flex flex-wrap items-center justify-between gap-3"
             >
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-medium text-accent">
@@ -682,8 +684,10 @@ export default function BibleView() {
           )}
         </AnimatePresence>
 
+        {/* Scrollable Bible Verses Pane — ONLY this region scrolls */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-8 lg:px-12 py-6">
         {/* Chapter Header */}
-        <div className="max-w-[74ch] mx-auto">
+        <div className="max-w-[74ch] mx-auto pb-8">
           <div className="flex items-end justify-between gap-4 mb-7">
             <div>
               <h1 className="font-display text-4xl sm:text-5xl font-medium tracking-[-0.02em] text-ink leading-[1.08]">
@@ -1111,10 +1115,11 @@ export default function BibleView() {
             </div>
           )}
         </div>
+        </div>
       </section>
 
-      {/* Calm Right Companion Pane */}
-      <aside className="hidden xl:block bg-sheet/40 px-7 py-8 sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto border-l border-rule/40">
+      {/* Calm Right Companion Pane — independently scrollable */}
+      <aside className="hidden xl:block bg-sheet/40 px-7 py-8 h-full min-h-0 overflow-y-auto border-l border-rule/40">
         <div className="space-y-7">
           <div>
             <p className="text-xs font-medium text-accent">

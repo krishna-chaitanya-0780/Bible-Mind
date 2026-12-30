@@ -21,7 +21,6 @@ import {
 import { api, PlanMode, ReadingPlan } from '../../lib/api';
 import { useApp } from '../../contexts/AppContext';
 import { GrowingTree3D } from './GrowingTree3D';
-import { AUDIO_TRACKS, AudioTrack, downloadTrackWav, playTrack, stopAudio } from './soundEngine';
 import {
   BGM_TRACKS,
   BUNDLED_ALARM,
@@ -101,7 +100,6 @@ export default function PlanView() {
   const [endTime, setEndTime] = useState('08:00');
   const [startBookId, setStartBookId] = useState(1);
   const [endBookId, setEndBookId] = useState(66);
-  const [ringtoneId, setRingtoneId] = useState('morning-grace');
   const [creating, setCreating] = useState(false);
 
   // Live reading timer
@@ -109,7 +107,6 @@ export default function PlanView() {
   const [sessionSec, setSessionSec] = useState(0);
   const [ringingModal, setRingingModal] = useState(false);
   const [endingModal, setEndingModal] = useState(false);
-  const [playingTrackId, setPlayingTrackId] = useState<string | null>(null);
   const [audioState, setAudioState] = useState(() => getAudioState());
   const lastAlarmKey = useRef<string>('');
   const lastEndAlarmKey = useRef<string>('');
@@ -135,7 +132,6 @@ export default function PlanView() {
     const unsub = subscribeAudioState(() => setAudioState(getAudioState()));
     return () => {
       unsub();
-      stopAudio();
       stopAlarmLoop();
     };
   }, []);
@@ -199,7 +195,7 @@ export default function PlanView() {
         startTime,
         endTime,
         alarmEnabled: true,
-        ringtoneId,
+        ringtoneId: BUNDLED_ALARM.id,
         startBookId: mode === 'books' ? startBookId : undefined,
         endBookId: mode === 'books' ? endBookId : undefined
       });
@@ -265,16 +261,6 @@ export default function PlanView() {
       if (next.length === 0) setCreatorOpen(true);
       notify('Plan removed');
     } catch {}
-  };
-
-  const togglePlayTrack = (track: AudioTrack) => {
-    if (playingTrackId === track.id) {
-      stopAudio();
-      setPlayingTrackId(null);
-      return;
-    }
-    setPlayingTrackId(track.id);
-    playTrack(track, () => setPlayingTrackId(null));
   };
 
   const liveProgressPct = activePlan
@@ -414,25 +400,11 @@ export default function PlanView() {
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="text-sm text-ink">
-                    Total:{' '}
-                    <span className="font-mono font-semibold text-accent">
-                      {days} × {hoursPerDay} hr = {Math.round(days * hoursPerDay * 100) / 100} hrs
-                    </span>
-                  </div>
-                  <select
-                    aria-label="Alarm ringtone"
-                    value={ringtoneId}
-                    onChange={e => setRingtoneId(e.target.value)}
-                    className="h-9 px-3 rounded-full bg-sheet border border-rule/70 text-xs text-ink"
-                  >
-                    {AUDIO_TRACKS.filter(t => t.kind === 'ringtone').map(t => (
-                      <option key={t.id} value={t.id}>
-                        Tone: {t.title}
-                      </option>
-                    ))}
-                  </select>
+                <div className="text-sm text-ink">
+                  Total:{' '}
+                  <span className="font-mono font-semibold text-accent">
+                    {days} × {hoursPerDay} hr = {Math.round(days * hoursPerDay * 100) / 100} hrs
+                  </span>
                 </div>
                 <button
                   type="submit"
@@ -728,17 +700,12 @@ export default function PlanView() {
         </section>
       )}
 
-      {/* Bundled Peaceful BGMs & Alarm Ringtone (No generator forms — ready to play/download) */}
-      <section className="rounded-3xl bg-pure shadow-soft p-6 space-y-5">
+      {/* Minimal Peaceful BGMs & Dawn Alarm (zero extra clutter) */}
+      <section className="rounded-3xl bg-pure shadow-soft p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <Music size={20} className="text-accent mt-1 shrink-0" />
-            <div>
-              <h2 className="font-display text-2xl text-ink">Sanctuary BGMs & ringtones</h2>
-              <p className="text-xs text-muted mt-0.5">
-                Ready-to-play peaceful loops & dawn alarm chime.
-              </p>
-            </div>
+          <div className="flex items-center gap-2.5">
+            <Music size={19} className="text-accent shrink-0" />
+            <h2 className="font-display text-2xl text-ink">Sanctuary audio</h2>
           </div>
           <button
             onClick={() => downloadAudioAsset(BUNDLED_ALARM.src, 'bible-mind-dawn-alarm.wav')}
@@ -749,7 +716,6 @@ export default function PlanView() {
           </button>
         </div>
 
-        {/* 4 Studio-Generated Stereo Ambient BGM Loops */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
           {BGM_TRACKS.map(track => {
             const active = audioState.bgmPlaying && audioState.bgmTrackId === track.id;
@@ -761,10 +727,7 @@ export default function PlanView() {
                 }`}
               >
                 <div>
-                  <p className="text-[10.5px] uppercase tracking-wider text-accent font-medium">
-                    Peaceful BGM
-                  </p>
-                  <h3 className="font-scripture text-lg text-ink mt-0.5">{track.title}</h3>
+                  <h3 className="font-scripture text-lg text-ink">{track.title}</h3>
                   <p className="text-xs text-muted mt-0.5">{track.mood}</p>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -782,62 +745,6 @@ export default function PlanView() {
                     <Download size={11} />
                     .wav
                   </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {AUDIO_TRACKS.map(track => {
-            const isPlaying = playingTrackId === track.id;
-            const isSelectedRing = activePlan?.ringtoneId === track.id;
-            return (
-              <div key={track.id} className="rounded-2xl bg-sheet p-4 space-y-3 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-medium text-accent uppercase">{track.kind}</span>
-                    <span className="font-mono text-muted">{track.durationSec}s</span>
-                  </div>
-                  <h3 className="font-scripture text-lg text-ink mt-1">{track.title}</h3>
-                  <p className="text-xs text-muted mt-0.5">{track.mood}</p>
-                  {track.lyrics && (
-                    <p className="mt-2.5 text-[11px] text-ink/75 italic whitespace-pre-line leading-relaxed border-l-2 border-rule pl-2.5">
-                      {track.lyrics}
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                  <button
-                    onClick={() => togglePlayTrack(track)}
-                    className="btn-press h-8 px-3 rounded-full bg-primary text-primary-fg text-xs font-medium inline-flex items-center gap-1.5"
-                  >
-                    {isPlaying ? <Square size={11} /> : <Volume2 size={12} />}
-                    {isPlaying ? 'Stop' : 'Play'}
-                  </button>
-                  <button
-                    onClick={() => downloadTrackWav(track).then(() => notify(`Downloaded ${track.title}.wav`))}
-                    className="btn-press h-8 px-3 rounded-full bg-pure text-xs font-medium text-ink inline-flex items-center gap-1 shadow-soft"
-                  >
-                    <Download size={12} />
-                    .wav
-                  </button>
-                  {activePlan && track.kind === 'ringtone' && (
-                    <button
-                      onClick={() =>
-                        api.updatePlanLog(activePlan.id, { ringtoneId: track.id }).then(updated => {
-                          setPlans(prev => prev.map(p => (p.id === updated.id ? updated : p)));
-                          notify(`Alarm tone set to ${track.title}`);
-                        })
-                      }
-                      className={`btn-press h-8 px-3 rounded-full text-xs font-medium ${
-                        isSelectedRing ? 'bg-pine text-white' : 'bg-pure text-muted hover:text-ink'
-                      }`}
-                    >
-                      {isSelectedRing ? 'Selected' : 'Use tone'}
-                    </button>
-                  )}
                 </div>
               </div>
             );
@@ -863,7 +770,6 @@ export default function PlanView() {
               <div className="flex items-center justify-center gap-2 pt-2">
                 <button
                   onClick={() => {
-                    stopAudio();
                     stopAlarmLoop();
                     playSessionStartSfx();
                     setRingingModal(false);
@@ -875,7 +781,6 @@ export default function PlanView() {
                 </button>
                 <button
                   onClick={() => {
-                    stopAudio();
                     stopAlarmLoop();
                     setRingingModal(false);
                   }}

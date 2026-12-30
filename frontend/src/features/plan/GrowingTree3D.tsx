@@ -97,8 +97,10 @@ export function GrowingTree3D({ progressPct, isDark }: { progressPct: number; is
       const geo = new THREE.CylinderGeometry(radiusTop, radiusBottom, length, 8);
       geo.translate(0, length / 2, 0);
       const mesh = new THREE.Mesh(geo, barkMat);
-      mesh.position.copy(start);
-      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+      // Slightly seat child branches inside parent tip so zero joint gap shows at early growth stages
+      const normDir = dir.clone().normalize();
+      mesh.position.copy(depth < 4 ? start.clone().sub(normDir.clone().multiplyScalar(0.08)) : start);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normDir);
       mesh.castShadow = true;
       treeGroup.add(mesh);
       branchEntries.push({ mesh, threshold, targetScale: 1 });

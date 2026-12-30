@@ -283,7 +283,7 @@ export function AppShell({
         </header>
 
         {/* Active Page Canvas */}
-        <main className="flex-1 min-w-0 pb-24 md:pb-8">
+        <main className={`flex-1 min-w-0 ${tab === 'bible' ? 'pb-0' : 'pb-24 md:pb-8'}`}>
           <AnimatePresence mode="wait">
             <motion.div
               key={tab}
@@ -291,7 +291,7 @@ export function AppShell({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="min-h-[calc(100vh-4rem)]"
+              className={tab === 'bible' ? 'h-[calc(100dvh-4rem-3.8rem)] md:h-[calc(100dvh-4rem)] overflow-hidden' : 'min-h-[calc(100vh-4rem)]'}
             >
               {children}
             </motion.div>
