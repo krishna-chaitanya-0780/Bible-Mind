@@ -191,42 +191,53 @@ async function discoverMinimalPhotos(query: string): Promise<{ provider: 'searxn
     cleanQ
   )}&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=1280&format=json`;
 
-  const wmResp = await fetch(wmUrl, {
-    headers: { 'User-Agent': 'BibleMindApp/2.9 (https://github.com/Chinnu122/Bible-Mind)' },
-    signal: AbortSignal.timeout(8000)
-  });
+  try {
+    const wmResp = await fetch(wmUrl, {
+      headers: { 'User-Agent': 'BibleMindApp/2.9 (https://github.com/Chinnu122/Bible-Mind)' },
+      signal: AbortSignal.timeout(8000)
+    });
 
-  if (!wmResp.ok) {
-    return { provider: 'wikimedia-commons', items: [] };
-  }
-
-  const wmJson = (await wmResp.json()) as {
-    query?: { pages?: Record<string, { title?: string; imageinfo?: Array<{ thumburl?: string; url?: string; mime?: string; width?: number; height?: number; descriptionurl?: string }> }> };
-  };
-
-  const pages = Object.values(wmJson.query?.pages || {});
-  const items: DiscoveredPhoto[] = pages
-    .map((p, i) => {
-      const info = p.imageinfo?.[0];
-      if (!info || !/^image\/(jpeg|png|webp)$/i.test(info.mime || '')) return null;
-      if ((info.width || 0) < 600 || (info.height || 0) < 400) return null;
-      const imgUrl = info.thumburl || info.url;
-      if (!imgUrl) return null;
-      return {
-        id: `wm_${Date.now()}_${i}`,
-        title: String(p.title || cleanQ).replace(/^File:/i, '').replace(/\.[a-z]+$/i, '').slice(0, 72),
-        imageUrl: imgUrl,
-        source: 'wikimedia-commons' as const,
-        sourcePageUrl: info.descriptionurl
+    if (wmResp.ok) {
+      const wmJson = (await wmResp.json()) as {
+        error?: unknown;
+        query?: { pages?: Record<string, { title?: string; imageinfo?: Array<{ thumburl?: string; url?: string; mime?: string; width?: number; height?: number; descriptionurl?: string }> }> };
       };
-    })
-    .filter((x): x is NonNullable<typeof x> => x !== null)
-    .slice(0, 9);
+      if (!wmJson.error) {
+        const pages = Object.values(wmJson.query?.pages || {});
+        const items: DiscoveredPhoto[] = pages
+          .map((p, i) => {
+            const info = p.imageinfo?.[0];
+            if (!info || !/^image\/(jpeg|png|webp)$/i.test(info.mime || '')) return null;
+            if ((info.width || 0) < 600 || (info.height || 0) < 400) return null;
+            const imgUrl = info.thumburl || info.url;
+            if (!imgUrl) return null;
+            return {
+              id: `wm_${Date.now()}_${i}`,
+              title: String(p.title || cleanQ).replace(/^File:/i, '').replace(/\.[a-z]+$/i, '').slice(0, 72),
+              imageUrl: imgUrl,
+              source: 'wikimedia-commons' as const,
+              sourcePageUrl: info.descriptionurl
+            };
+          })
+          .filter((x): x is NonNullable<typeof x> => x !== null)
+          .slice(0, 9);
 
-  if (items.length > 0) {
-    discoverCache.set(cacheKey, { at: Date.now(), items });
-  }
-  return { provider: 'wikimedia-commons', items };
+        if (items.length > 0) {
+          discoverCache.set(cacheKey, { at: Date.now(), items });
+          return { provider: 'wikimedia-commons', items };
+        }
+      }
+    }
+  } catch {}
+
+  // 3. Always return clean zero-text fallback artworks so the feed never appears blank during upstream rate limits
+  const fallback: DiscoveredPhoto[] = listUniqueLibraryImages().map((img, i) => ({
+    id: `local_clean_${i}`,
+    title: img.referenceHint,
+    imageUrl: img.url,
+    source: 'wikimedia-commons'
+  }));
+  return { provider: 'wikimedia-commons', items: fallback };
 }
 
 /**
@@ -303,8 +314,8 @@ router.get('/items', (req: Request, res: Response) => {
 router.post('/save-external', (req: Request, res: Response) => {
   const ownerId = getRequestOwnerId(req) || 'public';
   const { imageUrl, reference, verseText, language, prompt } = req.body || {};
-  if (typeof imageUrl !== 'string' || !/^https:\/\//i.test(imageUrl)) {
-    res.status(400).json({ success: false, error: 'Valid https imageUrl required.' });
+  if (typeof imageUrl !== 'string' || !(/^(https:\/\/|\/generated_images\/|\/clean_art\/)/i.test(imageUrl))) {
+    res.status(400).json({ success: false, error: 'Valid https or local artwork imageUrl required.' });
     return;
   }
 
