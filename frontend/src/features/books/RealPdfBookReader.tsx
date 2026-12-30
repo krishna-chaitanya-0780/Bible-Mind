@@ -134,13 +134,16 @@ export function RealPdfBookReader({
     renderingSetRef.current.clear();
     pageCanvasesRef.current.clear();
 
-    const fullUrl = book.pdfUrl.startsWith('blob:') ? book.pdfUrl : mediaUrl(book.pdfUrl);
-    const loadingTask = pdfjsLib.getDocument({
-      url: fullUrl,
-      rangeChunkSize: 65536,
-      disableAutoFetch: true,
-      disableStream: true
-    });
+    const isBlob = book.pdfUrl.startsWith('blob:');
+    const fullUrl = isBlob ? book.pdfUrl : mediaUrl(book.pdfUrl);
+    const loadingTask = isBlob
+      ? pdfjsLib.getDocument({ url: fullUrl })
+      : pdfjsLib.getDocument({
+          url: fullUrl,
+          rangeChunkSize: 65536,
+          disableAutoFetch: true,
+          disableStream: true
+        });
 
     loadingTask.onProgress = ({ loaded, total }: { loaded: number; total?: number }) => {
       if (total && total > 0) {
@@ -199,6 +202,11 @@ export function RealPdfBookReader({
   // Mount realistic curved-paper StPageFlip engine once PDF page count is known
   useEffect(() => {
     if (status !== 'ready' || numPages <= 0 || !hostRef.current) return;
+
+    // Reset canvas caches whenever StPageFlip recreates DOM nodes (e.g. mobile/desktop resize)
+    renderedSetRef.current.clear();
+    renderingSetRef.current.clear();
+    pageCanvasesRef.current.clear();
 
     const host = hostRef.current;
     host.innerHTML = '';
@@ -289,8 +297,10 @@ export function RealPdfBookReader({
 
     flipRef.current = pageFlip;
     hydrateWindow(currentPage, numPages);
+    const rafPaint = requestAnimationFrame(() => hydrateWindow(currentPage, numPages));
 
     return () => {
+      cancelAnimationFrame(rafPaint);
       try {
         pageFlip.destroy();
       } catch {}
