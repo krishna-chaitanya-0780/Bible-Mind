@@ -1,8 +1,10 @@
 import { useEffect } from 'react';
 import { motion } from 'framer-motion';
+import { playIntroSfx } from '../lib/audioEffects';
 
 export function BrandIntro({ onComplete }: { onComplete: () => void }) {
   useEffect(() => {
+    playIntroSfx();
     const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const delay = prefersReduced ? 120 : 1750;
     const t = window.setTimeout(onComplete, delay);

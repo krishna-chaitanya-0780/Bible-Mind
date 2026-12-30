@@ -34,6 +34,7 @@ import {
   triggerPdfDownload
 } from '../../lib/offlineBooks';
 import { useApp } from '../../contexts/AppContext';
+import { playSaveSfx } from '../../lib/audioEffects';
 import { ActivePdfBook, RealPdfBookReader } from './RealPdfBookReader';
 
 function useIsMobile() {
@@ -314,6 +315,7 @@ export default function BooksView() {
         pct => setSavePct(pct)
       );
       setOfflineBooks(prev => [saved, ...prev.filter(b => b.identifier !== identifier)]);
+      playSaveSfx();
       notify(`Saved offline (${formatBytes(saved.sizeBytes)})`);
     } catch (err: any) {
       notify(err?.message || 'Save failed', 'error');

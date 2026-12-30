@@ -14,6 +14,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { mediaUrl } from '../../lib/api';
+import { playPageTurnSfx } from '../../lib/audioEffects';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -288,6 +289,7 @@ export function RealPdfBookReader({
     pageFlip.loadFromHTML(pageNodes);
     pageFlip.on('flip', (e: { data: number }) => {
       const p1 = Number(e.data) + 1;
+      playPageTurnSfx();
       setCurrentPage(p1);
       try {
         localStorage.setItem(`bm_pdf_page_${book.id}`, String(p1));

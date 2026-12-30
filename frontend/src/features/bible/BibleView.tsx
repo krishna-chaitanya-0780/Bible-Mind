@@ -16,6 +16,7 @@ import {
   Check,
   Highlighter
 } from 'lucide-react';
+import { playPageTurnSfx } from '../../lib/audioEffects';
 import {
   api,
   BibleVerse,
@@ -399,6 +400,7 @@ export default function BibleView() {
   };
 
   const goPrevChapter = () => {
+    playPageTurnSfx();
     if (chapter > 1) return setChapter(chapter - 1);
     if (bookId > 1) {
       const prevBook = books.find(b => b.bookId === bookId - 1);
@@ -410,6 +412,7 @@ export default function BibleView() {
   };
 
   const goNextChapter = () => {
+    playPageTurnSfx();
     if (currentBook && chapter < currentBook.chapterCount) return setChapter(chapter + 1);
     if (bookId < 66) {
       setBookId(bookId + 1);

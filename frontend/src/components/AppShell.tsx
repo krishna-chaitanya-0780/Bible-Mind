@@ -10,9 +10,24 @@ import {
   User,
   Moon,
   Sun,
-  Search
+  Search,
+  Volume2,
+  VolumeX,
+  Play,
+  Square
 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { AppTab, useApp } from '../contexts/AppContext';
+import {
+  BGM_TRACKS,
+  getAudioState,
+  playTabSfx,
+  setBgmVolume,
+  setSfxEnabled,
+  stopBgm,
+  subscribeAudioState,
+  toggleBgm
+} from '../lib/audioEffects';
 
 const NAV_ITEMS: Array<{ id: AppTab; label: string; icon: typeof BookOpen }> = [
   { id: 'home', label: 'Home', icon: Home },
@@ -32,6 +47,27 @@ export function AppShell({
   onOpenSearch?: () => void;
 }) {
   const { tab, setTab, theme, toggleTheme, user, globalSearchQuery, setGlobalSearchQuery, toast } = useApp();
+  const [audioOpen, setAudioOpen] = useState(false);
+  const [audioState, setAudioState] = useState(() => getAudioState());
+  const audioPopoverRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => subscribeAudioState(() => setAudioState(getAudioState())), []);
+
+  useEffect(() => {
+    if (!audioOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (audioPopoverRef.current && !audioPopoverRef.current.contains(e.target as Node)) {
+        setAudioOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [audioOpen]);
+
+  const handleSelectTab = (id: AppTab) => {
+    if (id !== tab) playTabSfx();
+    setTab(id);
+  };
 
   return (
     <div className="min-h-screen flex bg-paper text-ink">
@@ -61,7 +97,8 @@ export function AppShell({
             return (
               <button
                 key={item.id}
-                onClick={() => setTab(item.id)}
+                onClick={() => handleSelectTab(item.id)}
+                data-no-sfx
                 title={item.label}
                 aria-label={item.label}
                 aria-current={active ? 'page' : undefined}
@@ -135,6 +172,95 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {/* Minimal Ambient BGM & Button SFX Popover */}
+            <div ref={audioPopoverRef} className="relative">
+              <button
+                onClick={() => setAudioOpen(o => !o)}
+                title="Peaceful BGM & sound effects"
+                aria-label="Audio settings"
+                className={`btn-press h-10 w-10 rounded-full flex items-center justify-center transition-colors ${
+                  audioState.bgmPlaying
+                    ? 'bg-accent-soft text-accent'
+                    : 'text-muted hover:text-ink hover:bg-subtle'
+                }`}
+              >
+                {audioState.sfxEnabled || audioState.bgmPlaying ? (
+                  <Volume2 size={18} strokeWidth={1.75} />
+                ) : (
+                  <VolumeX size={18} strokeWidth={1.75} />
+                )}
+              </button>
+
+              <AnimatePresence>
+                {audioOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 4, scale: 0.97 }}
+                    transition={{ duration: 0.16 }}
+                    className="absolute right-0 mt-2 w-72 rounded-2xl bg-pure shadow-book border border-rule/50 p-4 space-y-3 z-50"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-ink">Sanctuary audio</span>
+                      <button
+                        onClick={() => setSfxEnabled(!audioState.sfxEnabled)}
+                        className={`btn-press h-6 px-2.5 rounded-full text-[10.5px] font-medium ${
+                          audioState.sfxEnabled ? 'bg-pine-soft text-pine' : 'bg-sheet text-muted'
+                        }`}
+                      >
+                        SFX {audioState.sfxEnabled ? 'On' : 'Off'}
+                      </button>
+                    </div>
+
+                    <div className="space-y-1">
+                      {BGM_TRACKS.map(track => {
+                        const active = audioState.bgmPlaying && audioState.bgmTrackId === track.id;
+                        return (
+                          <button
+                            key={track.id}
+                            onClick={() => toggleBgm(track.id)}
+                            className={`btn-press w-full px-3 py-2 rounded-xl flex items-center justify-between text-left transition-colors ${
+                              active ? 'bg-accent-soft text-ink' : 'hover:bg-sheet text-ink'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-medium truncate">{track.title}</p>
+                              <p className="text-[10px] text-muted truncate">{track.mood}</p>
+                            </div>
+                            <span className="w-7 h-7 rounded-full bg-pure flex items-center justify-center shrink-0 text-ink shadow-soft">
+                              {active ? <Square size={10} /> : <Play size={11} className="ml-0.5" />}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-1">
+                      <Volume2 size={13} className="text-muted shrink-0" />
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={audioState.bgmVolume}
+                        onChange={e => setBgmVolume(Number(e.target.value))}
+                        aria-label="BGM volume"
+                        className="flex-1 accent-[var(--color-accent)] h-1.5"
+                      />
+                      {audioState.bgmPlaying && (
+                        <button
+                          onClick={stopBgm}
+                          className="btn-press text-[10.5px] font-medium text-muted hover:text-ink"
+                        >
+                          Stop
+                        </button>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
             <button
               onClick={toggleTheme}
               aria-label="Toggle theme"
@@ -184,7 +310,8 @@ export function AppShell({
           return (
             <button
               key={item.id}
-              onClick={() => setTab(item.id)}
+              onClick={() => handleSelectTab(item.id)}
+              data-no-sfx
               aria-current={active ? 'page' : undefined}
               className={`btn-press flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl ${
                 active ? 'text-accent' : 'text-muted'

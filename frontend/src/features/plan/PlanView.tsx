@@ -18,10 +18,23 @@ import {
   Loader2,
   RotateCcw
 } from 'lucide-react';
-import { api, GeneratedMusicTrack, mediaUrl, PlanMode, ReadingPlan } from '../../lib/api';
+import { api, PlanMode, ReadingPlan } from '../../lib/api';
 import { useApp } from '../../contexts/AppContext';
 import { GrowingTree3D } from './GrowingTree3D';
 import { AUDIO_TRACKS, AudioTrack, downloadTrackWav, playTrack, stopAudio } from './soundEngine';
+import {
+  BGM_TRACKS,
+  BUNDLED_ALARM,
+  downloadAudioAsset,
+  getAudioState,
+  playAlarmLoop,
+  playSessionEndSfx,
+  playSessionStartSfx,
+  stopAlarmLoop,
+  stopBgm,
+  subscribeAudioState,
+  toggleBgm
+} from '../../lib/audioEffects';
 
 function formatTimer(totalSec: number): string {
   const s = Math.max(0, Math.floor(totalSec));
@@ -95,16 +108,11 @@ export default function PlanView() {
   const [running, setRunning] = useState(false);
   const [sessionSec, setSessionSec] = useState(0);
   const [ringingModal, setRingingModal] = useState(false);
+  const [endingModal, setEndingModal] = useState(false);
   const [playingTrackId, setPlayingTrackId] = useState<string | null>(null);
-  const [musicInfo, setMusicInfo] = useState<string>('');
-  const [lyriaReady, setLyriaReady] = useState<boolean>(false);
-  const [lyriaTracks, setLyriaTracks] = useState<GeneratedMusicTrack[]>([]);
-  const [lyriaTitle, setLyriaTitle] = useState('Morning Still Waters BGM');
-  const [lyriaPrompt, setLyriaPrompt] = useState('Soft felt piano with gentle cello drone and distant harp harmonics for peaceful morning Bible meditation');
-  const [lyriaStyle, setLyriaStyle] = useState<'instrumental' | 'song'>('instrumental');
-  const [lyriaGenerating, setLyriaGenerating] = useState(false);
-  const [lyriaError, setLyriaError] = useState<string | null>(null);
+  const [audioState, setAudioState] = useState(() => getAudioState());
   const lastAlarmKey = useRef<string>('');
+  const lastEndAlarmKey = useRef<string>('');
 
   const loadPlans = useCallback(() => {
     setLoading(true);
@@ -124,38 +132,13 @@ export default function PlanView() {
 
   useEffect(() => {
     loadPlans();
-    api
-      .getMusicStatus()
-      .then(s => {
-        setMusicInfo(s.message);
-        setLyriaReady(Boolean(s.liveKeyConfigured));
-      })
-      .catch(() => {});
-    api
-      .getGeneratedMusic()
-      .then(list => setLyriaTracks(list))
-      .catch(() => {});
-    return () => stopAudio();
+    const unsub = subscribeAudioState(() => setAudioState(getAudioState()));
+    return () => {
+      unsub();
+      stopAudio();
+      stopAlarmLoop();
+    };
   }, []);
-
-  const handleGenerateLyria = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLyriaError(null);
-    setLyriaGenerating(true);
-    try {
-      const created = await api.generateLyriaMusic({
-        title: lyriaTitle.trim() || 'Peaceful Scripture BGM',
-        prompt: lyriaPrompt.trim(),
-        style: lyriaStyle
-      });
-      setLyriaTracks(prev => [created, ...prev]);
-      notify(`Created "${created.title}" with Lyria 3.5`);
-    } catch (err: any) {
-      setLyriaError(err?.message || 'Could not generate Lyria 3.5 track.');
-    } finally {
-      setLyriaGenerating(false);
-    }
-  };
 
   const activePlan = plans.find(p => p.id === activeId) || plans[0] || null;
 
@@ -168,22 +151,35 @@ export default function PlanView() {
     return () => window.clearInterval(id);
   }, [running]);
 
-  // Daily browser alarm watcher (checks every 15s for HH:MM match)
+  // Daily browser START alarm & END completion watcher (checks every 15s for HH:MM match)
   useEffect(() => {
     if (!activePlan || !activePlan.alarmEnabled) return;
     const check = () => {
       const now = new Date();
       const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      const key = `${now.toDateString()}-${hhmm}-${activePlan.id}`;
-      if (hhmm === activePlan.startTime && lastAlarmKey.current !== key) {
-        lastAlarmKey.current = key;
+      const startKey = `start-${now.toDateString()}-${hhmm}-${activePlan.id}`;
+      const endKey = `end-${now.toDateString()}-${hhmm}-${activePlan.id}`;
+
+      if (hhmm === activePlan.startTime && lastAlarmKey.current !== startKey) {
+        lastAlarmKey.current = startKey;
         setRingingModal(true);
-        const track = AUDIO_TRACKS.find(t => t.id === activePlan.ringtoneId) || AUDIO_TRACKS[0];
-        playTrack(track, () => setPlayingTrackId(null));
-        setPlayingTrackId(track.id);
+        playSessionStartSfx();
+        playAlarmLoop();
         if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
           new Notification('Bible Mind Reading Time', {
-            body: `Time for ${activePlan.title} (${activePlan.startTime}–${activePlan.endTime})`
+            body: `Start: ${activePlan.title} (${activePlan.startTime}–${activePlan.endTime})`
+          });
+        }
+      }
+
+      if (hhmm === activePlan.endTime && lastEndAlarmKey.current !== endKey) {
+        lastEndAlarmKey.current = endKey;
+        stopBgm();
+        playSessionEndSfx();
+        setEndingModal(true);
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          new Notification('Bible Mind Session Complete', {
+            body: `Finished reading window (${activePlan.startTime}–${activePlan.endTime}). Save your minutes!`
           });
         }
       }
@@ -232,6 +228,7 @@ export default function PlanView() {
         setRunning(false);
         setSessionSec(0);
       }
+      playSessionEndSfx();
       notify(`Logged ${Math.max(1, Math.round(secs / 60))} min — tree grew to ${updated.progressPct}%`);
     } catch (err: any) {
       notify(err.message || 'Could not log reading time', 'error');
@@ -614,7 +611,13 @@ export default function PlanView() {
                 </div>
                 <div className="flex items-center justify-center gap-2">
                   <button
-                    onClick={() => setRunning(r => !r)}
+                    onClick={() => {
+                      setRunning(r => {
+                        const next = !r;
+                        if (next) playSessionStartSfx();
+                        return next;
+                      });
+                    }}
                     className="btn-press h-10 px-5 rounded-full bg-primary text-primary-fg text-xs font-medium inline-flex items-center gap-1.5"
                   >
                     {running ? <Pause size={14} /> : <Play size={14} />}
@@ -725,112 +728,65 @@ export default function PlanView() {
         </section>
       )}
 
-      {/* English Ringtones & Calm Worship Songs (Downloadable .wav + Lyria 3.5 note) */}
+      {/* Bundled Peaceful BGMs & Alarm Ringtone (No generator forms — ready to play/download) */}
       <section className="rounded-3xl bg-pure shadow-soft p-6 space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-start gap-3">
             <Music size={20} className="text-accent mt-1 shrink-0" />
             <div>
-              <h2 className="font-display text-2xl text-ink">Alarm ringtones & English worship songs</h2>
+              <h2 className="font-display text-2xl text-ink">Sanctuary BGMs & ringtones</h2>
               <p className="text-xs text-muted mt-0.5">
-                {musicInfo ? (lyriaReady ? 'Lyria 3.5 ready' : 'Offline ringtones & songs') : 'Offline ringtones & songs'}
+                Ready-to-play peaceful loops & dawn alarm chime.
               </p>
             </div>
           </div>
+          <button
+            onClick={() => downloadAudioAsset(BUNDLED_ALARM.src, 'bible-mind-dawn-alarm.wav')}
+            className="btn-press h-9 px-4 rounded-full bg-sheet text-xs font-medium text-ink inline-flex items-center gap-1.5 hover:bg-subtle"
+          >
+            <Download size={13} />
+            Alarm tone (.wav)
+          </button>
         </div>
 
-        {/* Lyria 3.5 Studio Composer (Gemini v1beta) */}
-        <form onSubmit={handleGenerateLyria} className="rounded-2xl bg-sheet p-4 sm:p-5 space-y-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="font-scripture text-lg text-ink">Create peaceful BGM or worship song (Lyria 3.5)</h3>
-              <p className="text-[11px] text-muted mt-0.5">
-                {lyriaReady ? 'Lyria 3.5 ready' : 'Add GEMINI_API_KEY in backend/.env to enable'}
-              </p>
-            </div>
-            <div className="flex gap-1 p-1 rounded-full bg-pure">
-              {(['instrumental', 'song'] as const).map(s => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => setLyriaStyle(s)}
-                  className={`btn-press h-7 px-3 rounded-full text-[11px] font-medium capitalize ${
-                    lyriaStyle === s ? 'bg-primary text-primary-fg' : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  {s === 'instrumental' ? 'Peaceful BGM' : 'English song'}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            {[
-              { title: 'Dawn Felt Piano', prompt: 'Warm felt piano solo, slow breathing silence, peaceful early morning prayer BGM' },
-              { title: 'Psalm 23 Harp & Strings', prompt: 'Gentle acoustic harp arpeggios over soft sustained strings evoking still waters and rest' },
-              { title: 'Evening Rain Sanctuary', prompt: 'Soft warm cello and distant piano chords with subtle gentle rainfall atmosphere for Scripture reading' },
-              { title: 'Walk in Grace (Chorus)', prompt: 'Gentle English acoustic worship chorus about trusting God each day with simple reverent vocals' }
-            ].map(preset => (
-              <button
-                key={preset.title}
-                type="button"
-                onClick={() => {
-                  setLyriaTitle(preset.title);
-                  setLyriaPrompt(preset.prompt);
-                  setLyriaStyle(preset.title.includes('Chorus') ? 'song' : 'instrumental');
-                }}
-                className="btn-press h-7 px-3 rounded-full bg-pure text-[11px] text-muted hover:text-ink"
+        {/* 4 Studio-Generated Stereo Ambient BGM Loops */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {BGM_TRACKS.map(track => {
+            const active = audioState.bgmPlaying && audioState.bgmTrackId === track.id;
+            return (
+              <div
+                key={track.id}
+                className={`rounded-2xl p-4 space-y-3 transition-colors ${
+                  active ? 'bg-accent-soft' : 'bg-sheet'
+                }`}
               >
-                {preset.title}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-[200px_minmax(0,1fr)_auto] gap-2.5">
-            <input
-              type="text"
-              value={lyriaTitle}
-              onChange={e => setLyriaTitle(e.target.value)}
-              placeholder="Track title"
-              className="h-10 px-3.5 rounded-full bg-pure border border-rule/70 text-xs text-ink"
-            />
-            <input
-              type="text"
-              value={lyriaPrompt}
-              onChange={e => setLyriaPrompt(e.target.value)}
-              placeholder="Describe calm mood, instruments, or English verse…"
-              className="h-10 px-4 rounded-full bg-pure border border-rule/70 text-xs text-ink"
-            />
-            <button
-              type="submit"
-              disabled={lyriaGenerating}
-              className="btn-press h-10 px-5 rounded-full bg-primary text-primary-fg text-xs font-medium inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
-            >
-              {lyriaGenerating && <Loader2 size={13} className="animate-spin" />}
-              Compose with Lyria 3.5
-            </button>
-          </div>
-
-          {lyriaError && (
-            <p className="text-xs text-accent bg-pure rounded-xl px-3.5 py-2.5 leading-relaxed">
-              {lyriaError}
-            </p>
-          )}
-
-          {lyriaTracks.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-              {lyriaTracks.map(t => (
-                <div key={t.id} className="rounded-xl bg-pure p-3.5 space-y-2 shadow-soft">
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-medium text-ink truncate">{t.title}</span>
-                    <span className="text-accent shrink-0">Lyria 3.5</span>
-                  </div>
-                  <audio controls src={mediaUrl(t.url)} className="w-full h-8" preload="metadata" />
+                <div>
+                  <p className="text-[10.5px] uppercase tracking-wider text-accent font-medium">
+                    Peaceful BGM
+                  </p>
+                  <h3 className="font-scripture text-lg text-ink mt-0.5">{track.title}</h3>
+                  <p className="text-xs text-muted mt-0.5">{track.mood}</p>
                 </div>
-              ))}
-            </div>
-          )}
-        </form>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => toggleBgm(track.id)}
+                    className="btn-press h-8 px-3.5 rounded-full bg-primary text-primary-fg text-xs font-medium inline-flex items-center gap-1.5"
+                  >
+                    {active ? <Square size={11} /> : <Volume2 size={12} />}
+                    {active ? 'Stop' : 'Play'}
+                  </button>
+                  <button
+                    onClick={() => downloadAudioAsset(track.src, `${track.id}.wav`)}
+                    className="btn-press h-8 px-3 rounded-full bg-pure text-xs font-medium text-ink inline-flex items-center gap-1 shadow-soft"
+                  >
+                    <Download size={11} />
+                    .wav
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {AUDIO_TRACKS.map(track => {
@@ -889,7 +845,7 @@ export default function PlanView() {
         </div>
       </section>
 
-      {/* In-App Alarm Ringing Dialog */}
+      {/* In-App START Alarm Ringing Dialog */}
       <AnimatePresence>
         {ringingModal && activePlan && (
           <motion.div
@@ -908,6 +864,8 @@ export default function PlanView() {
                 <button
                   onClick={() => {
                     stopAudio();
+                    stopAlarmLoop();
+                    playSessionStartSfx();
                     setRingingModal(false);
                     setRunning(true);
                   }}
@@ -918,11 +876,49 @@ export default function PlanView() {
                 <button
                   onClick={() => {
                     stopAudio();
+                    stopAlarmLoop();
                     setRingingModal(false);
                   }}
                   className="btn-press h-10 px-4 rounded-full bg-sheet text-sm font-medium text-muted hover:text-ink"
                 >
                   Dismiss
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* In-App END Session Completion Dialog */}
+      <AnimatePresence>
+        {endingModal && activePlan && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <div className="w-full max-w-sm rounded-3xl bg-pure p-7 text-center shadow-book space-y-4">
+              <Check size={28} className="mx-auto text-pine" />
+              <h3 className="font-display text-2xl text-ink">Reading window complete</h3>
+              <p className="text-sm text-muted">
+                {activePlan.startTime}–{activePlan.endTime} finished. Save your session to grow your tree.
+              </p>
+              <div className="flex items-center justify-center gap-2 pt-2">
+                <button
+                  onClick={() => {
+                    setEndingModal(false);
+                    handleLogSession(sessionSec > 0 ? undefined : activePlan.dailyTargetMinutes * 60);
+                  }}
+                  className="btn-press h-10 px-5 rounded-full bg-primary text-primary-fg text-sm font-medium"
+                >
+                  Save & finish
+                </button>
+                <button
+                  onClick={() => setEndingModal(false)}
+                  className="btn-press h-10 px-4 rounded-full bg-sheet text-sm font-medium text-muted hover:text-ink"
+                >
+                  Keep reading
                 </button>
               </div>
             </div>

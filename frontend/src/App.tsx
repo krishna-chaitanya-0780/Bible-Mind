@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState, useMemo } from 'react';
+import { lazy, Suspense, useState, useMemo, useEffect } from 'react';
+import { initGlobalButtonSfx } from './lib/audioEffects';
 import { AnimatePresence } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
 import { AppProvider, useApp } from './contexts/AppContext';
@@ -28,6 +29,8 @@ function TabFallback() {
 function MainApp() {
   const { tab } = useApp();
   const [searchOpen, setSearchOpen] = useState(false);
+
+  useEffect(() => initGlobalButtonSfx(), []);
   const [showIntro, setShowIntro] = useState(() => {
     try {
       return !sessionStorage.getItem('bm_intro_seen');
